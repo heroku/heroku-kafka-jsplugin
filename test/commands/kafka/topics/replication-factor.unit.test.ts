@@ -1,8 +1,7 @@
-import {expect} from 'chai'
-import {
-  afterEach, beforeEach, describe, it,
-} from 'mocha'
 import nock from 'nock'
+import {
+  afterEach, beforeEach, describe, expect, it,
+} from 'vitest'
 
 import TopicsReplicationFactor from '../../../../src/commands/kafka/topics/replication-factor.js'
 import {runCommand} from '../../../helpers/run-command.js'
@@ -41,7 +40,7 @@ describe('kafka:topics:replication-factor', () => {
     kafka.put(topicUrl('00000000-0000-0000-0000-000000000000', 'topic-1')).reply(200)
 
     const {stdout} = await runCommand(TopicsReplicationFactor, ['topic-1', '5', '--app', 'myapp'])
-    expect(stdout).to.include('Use `heroku kafka:topics:info topic-1` to monitor your topic.')
+    expect(stdout).toContain('Use `heroku kafka:topics:info topic-1` to monitor your topic.')
     api.done()
     kafka.done()
   })

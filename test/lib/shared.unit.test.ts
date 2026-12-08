@@ -1,5 +1,5 @@
-import {expect} from 'chai'
-import {describe, it} from 'mocha'
+
+import {describe, expect, it} from 'vitest'
 
 import * as shared from '../../src/lib/shared.ts'
 import {captureOutput} from '../helpers/run-command.js'
@@ -40,7 +40,7 @@ describe('parseDuration', function () {
 
     it(`parses '${duration}' as '${expected}'`, function () {
       const actual = shared.parseDuration(duration)
-      expect(actual).to.equal(expected)
+      expect(actual).toBe(expected)
     })
   }
 })
@@ -72,7 +72,7 @@ describe('isZookeeperAllowed', function () {
 
     it(`considers '${addon.plan.name}' to${expected ? '' : ' not'} be allowed to enable zookeeper'`, function () {
       const actual = shared.isZookeeperAllowed(addon)
-      expect(actual).to.equal(expected)
+      expect(actual).toBe(expected)
     })
   }
 })
@@ -98,7 +98,7 @@ describe('parseBool', function () {
 
     it(`parses '${str}' as '${expected}'`, function () {
       const actual = shared.parseBool(str)
-      expect(actual).to.equal(expected)
+      expect(actual).toBe(expected)
     })
   }
 })
@@ -124,7 +124,7 @@ describe('deprecated', function () {
 
     expect(context).to.eq(passedContext)
     expect(heroku).to.eq(passedHeroku)
-    expect(stderr).to.match(/WARNING: bar:foo is deprecated; please use bar:new-command/m)
+    expect(stderr).toMatch(/WARNING: bar:foo is deprecated; please use bar:new-command/m)
   })
 })
 
@@ -149,7 +149,7 @@ describe('formatIntervalFromMilliseconds', function () {
 
     it(`formats ${duration} milliseconds as '${expected}'`, function () {
       const actual = shared.formatIntervalFromMilliseconds(duration)
-      expect(actual).to.equal(expected)
+      expect(actual).toBe(expected)
     })
   }
 })
@@ -170,11 +170,11 @@ describe('clusterConfig', () => {
       KAFKA_URL: 'kafka://example.com',
     }
     const result = shared.clusterConfig(attachment, config)
-    expect(result.url).to.equal('kafka://example.com')
-    expect(result.trustedCert).to.equal('<trusted cert>')
-    expect(result.clientCert).to.equal('<client cert>')
-    expect(result.clientCertKey).to.equal('<client cert key>')
-    expect(result.prefix).to.equal(undefined)
+    expect(result.url).toBe('kafka://example.com')
+    expect(result.trustedCert).toBe('<trusted cert>')
+    expect(result.clientCert).toBe('<client cert>')
+    expect(result.clientCertKey).toBe('<client cert key>')
+    expect(result.prefix).toBe(undefined)
   })
 
   it('includes a prefix if one is present', () => {
@@ -193,11 +193,11 @@ describe('clusterConfig', () => {
       KAFKA_URL: 'kafka://example.com',
     }
     const result = shared.clusterConfig(attachment, config)
-    expect(result.url).to.equal('kafka://example.com')
-    expect(result.trustedCert).to.equal('<trusted cert>')
-    expect(result.clientCert).to.equal('<client cert>')
-    expect(result.clientCertKey).to.equal('<client cert key>')
-    expect(result.prefix).to.equal('vistula-1000.')
+    expect(result.url).toBe('kafka://example.com')
+    expect(result.trustedCert).toBe('<trusted cert>')
+    expect(result.clientCert).toBe('<client cert>')
+    expect(result.clientCertKey).toBe('<client cert key>')
+    expect(result.prefix).toBe('vistula-1000.')
   })
 
   it('raises if an expected key is missing in the attachment metadata', () => {

@@ -1,8 +1,7 @@
-import {expect} from 'chai'
-import {
-  afterEach, beforeEach, describe, it,
-} from 'mocha'
 import nock from 'nock'
+import {
+  afterEach, beforeEach, describe, expect, it,
+} from 'vitest'
 
 import Topics from '../../../../src/commands/kafka/topics/index.js'
 import {runCommand} from '../../../helpers/run-command.js'
@@ -44,9 +43,9 @@ describe('kafka:topics', () => {
       })
 
       const {stdout} = await runCommand(Topics, ['--app', 'myapp'])
-      expect(stdout).to.include('Kafka Topics on HEROKU_KAFKA_BLUE_URL')
-      expect(stdout).to.include('No topics found on this Kafka cluster.')
-      expect(stdout).to.include('Use heroku kafka:topics:create to create a topic (limit 10).')
+      expect(stdout).toContain('Kafka Topics on HEROKU_KAFKA_BLUE_URL')
+      expect(stdout).toContain('No topics found on this Kafka cluster.')
+      expect(stdout).toContain('Use heroku kafka:topics:create to create a topic (limit 10).')
       api.done()
       kafka.done()
     })
@@ -71,9 +70,9 @@ describe('kafka:topics', () => {
       })
 
       const {stdout} = await runCommand(Topics, ['--app', 'myapp'])
-      expect(stdout).to.include('Kafka Topics on HEROKU_KAFKA_BLUE_URL')
-      expect(stdout).to.include('No topics found on this Kafka cluster.')
-      expect(stdout).to.include('Use heroku kafka:topics:create to create a topic.')
+      expect(stdout).toContain('Kafka Topics on HEROKU_KAFKA_BLUE_URL')
+      expect(stdout).toContain('No topics found on this Kafka cluster.')
+      expect(stdout).toContain('Use heroku kafka:topics:create to create a topic.')
       api.done()
       kafka.done()
     })
@@ -104,12 +103,12 @@ describe('kafka:topics', () => {
       })
 
       const {stdout} = await runCommand(Topics, ['--app', 'myapp'])
-      expect(stdout).to.include('Kafka Topics on HEROKU_KAFKA_BLUE_URL')
-      expect(stdout).to.include('2 / 10 topics')
-      expect(stdout).to.include('topic-1')
-      expect(stdout).to.include('topic-2')
-      expect(stdout).to.include('10/sec')
-      expect(stdout).to.include('12/sec')
+      expect(stdout).toContain('Kafka Topics on HEROKU_KAFKA_BLUE_URL')
+      expect(stdout).toContain('2 / 10 topics')
+      expect(stdout).toContain('topic-1')
+      expect(stdout).toContain('topic-2')
+      expect(stdout).toContain('10/sec')
+      expect(stdout).toContain('12/sec')
       api.done()
       kafka.done()
     })
@@ -140,10 +139,10 @@ describe('kafka:topics', () => {
       })
 
       const {stdout} = await runCommand(Topics, ['--app', 'myapp'])
-      expect(stdout).to.include('Kafka Topics on HEROKU_KAFKA_BLUE_URL')
-      expect(stdout).to.include(`2 / 10 topics; prefix: ${prefix}`)
-      expect(stdout).to.include('topic-1')
-      expect(stdout).to.include('topic-2')
+      expect(stdout).toContain('Kafka Topics on HEROKU_KAFKA_BLUE_URL')
+      expect(stdout).toContain(`2 / 10 topics; prefix: ${prefix}`)
+      expect(stdout).toContain('topic-1')
+      expect(stdout).toContain('topic-2')
       api.done()
       kafka.done()
     })
@@ -170,10 +169,10 @@ describe('kafka:topics', () => {
       })
 
       const {stdout} = await runCommand(Topics, ['--app', 'myapp'])
-      expect(stdout).to.include('Kafka Topics on HEROKU_KAFKA_BLUE_URL')
-      expect(stdout).to.include('topic-1')
-      expect(stdout).to.include('topic-2')
-      expect(stdout).not.to.include('__consumer_offsets')
+      expect(stdout).toContain('Kafka Topics on HEROKU_KAFKA_BLUE_URL')
+      expect(stdout).toContain('topic-1')
+      expect(stdout).toContain('topic-2')
+      expect(stdout).not.toContain('__consumer_offsets')
       api.done()
       kafka.done()
     })

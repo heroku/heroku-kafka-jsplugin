@@ -1,8 +1,6 @@
 import nock from 'nock'
+import {afterEach} from 'vitest'
 
-export const mochaHooks = {
-  afterEach(done: () => void) {
-    nock.cleanAll()
-    done()
-  },
-}
+afterEach(() => {
+  nock.cleanAll()
+})

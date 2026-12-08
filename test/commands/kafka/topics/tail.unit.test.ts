@@ -1,9 +1,8 @@
-import {expect} from 'chai'
-import {
-  afterEach, beforeEach, describe, it,
-} from 'mocha'
 import nock from 'nock'
 import sinon from 'sinon'
+import {
+  afterEach, beforeEach, describe, expect, it,
+} from 'vitest'
 
 import TopicsTail from '../../../../src/commands/kafka/topics/tail.js'
 import {kafkaClient} from '../../../../src/lib/kafka.js'
@@ -39,12 +38,12 @@ describe('kafka:topics:tail', () => {
 
   it('requires an app flag', async () => {
     const {error} = await runCommand(TopicsTail, ['my-topic'])
-    expect(error?.message).to.include('Missing required flag app')
+    expect(error?.message).toContain('Missing required flag app')
   })
 
   it('requires a topic argument', async () => {
     const {error} = await runCommand(TopicsTail, ['--app', 'myapp'])
-    expect(error?.message).to.include('Missing 1 required arg')
+    expect(error?.message).toContain('Missing 1 required arg')
   })
 
   it.skip('tails a topic and prints messages', async () => {
@@ -86,7 +85,7 @@ describe('kafka:topics:tail', () => {
     })
 
     const {error} = await runCommand(TopicsTail, ['my-topic', '--app', 'myapp'])
-    expect(error?.message).to.include('Could not connect to kafka')
+    expect(error?.message).toContain('Could not connect to kafka')
   })
 
   it('handles subscribe errors', async () => {
@@ -122,6 +121,6 @@ describe('kafka:topics:tail', () => {
     })
 
     const {error} = await runCommand(TopicsTail, ['my-topic', '--app', 'myapp'])
-    expect(error?.message).to.include('Could not subscribe to topic')
+    expect(error?.message).toContain('Could not subscribe to topic')
   })
 })

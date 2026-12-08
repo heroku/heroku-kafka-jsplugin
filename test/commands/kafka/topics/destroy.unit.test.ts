@@ -1,9 +1,8 @@
 import {hux} from '@heroku/heroku-cli-util'
-import {expect} from 'chai'
-import {
-  afterEach, beforeEach, describe, it,
-} from 'mocha'
 import nock from 'nock'
+import {
+  afterEach, beforeEach, describe, expect, it,
+} from 'vitest'
 
 import TopicsDestroy from '../../../../src/commands/kafka/topics/destroy.js'
 import {runCommand} from '../../../helpers/run-command.js'
@@ -57,9 +56,9 @@ describe('kafka:topics:destroy', () => {
     await runCommand(TopicsDestroy, ['topic-1', '--app', 'myapp', '--confirm', 'myapp'])
 
     expect(confirmCommandCalled).to.be.true
-    expect(comparison).to.equal('myapp')
-    expect(confirmation).to.equal('myapp')
-    expect(warningMessage).to.equal('This command will affect the cluster: kafka-1, which is on myapp')
+    expect(comparison).toBe('myapp')
+    expect(confirmation).toBe('myapp')
+    expect(warningMessage).toBe('This command will affect the cluster: kafka-1, which is on myapp')
     api.done()
     kafka.done()
   })
@@ -79,7 +78,7 @@ describe('kafka:topics:destroy', () => {
     kafka.delete(topicUrl('00000000-0000-0000-0000-000000000000', 'topic-1')).reply(200)
 
     const {stdout} = await runCommand(TopicsDestroy, ['topic-1', '--app', 'myapp', '--confirm', 'myapp'])
-    expect(stdout).to.include('Your topic has been marked for deletion, and will be removed from the cluster shortly')
+    expect(stdout).toContain('Your topic has been marked for deletion, and will be removed from the cluster shortly')
     api.done()
     kafka.done()
   })

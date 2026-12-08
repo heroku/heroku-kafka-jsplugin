@@ -1,34 +1,39 @@
-import {expect} from 'chai'
-import esmock from 'esmock'
-import {beforeEach, describe, it} from 'mocha'
 import sinon from 'sinon'
+import {
+  beforeEach, describe, expect, it, vi,
+} from 'vitest'
 
-const heroku: any = {}
+import * as clusters from '../../src/lib/clusters.js'
 
-let fetchAll: any
-let fetchOne: any
+// vi.mock is hoisted above the imports, so the state the mocked fetcher reads
+// has to be created with vi.hoisted.
+const state = vi.hoisted(() => ({
+  fetchAll: undefined as any,
+  fetchOne: undefined as any,
+  heroku: {} as any,
+}))
 
-const fetcher = (arg: any) => {
-  expect(arg).to.equal(heroku)
-  return {
-    addon: fetchOne,
-    all: fetchAll,
-  }
-}
+vi.mock('../../src/lib/fetcher.js', () => ({
+  default(arg: any) {
+    expect(arg).toBe(state.heroku)
+    return {
+      addon: state.fetchOne,
+      all: state.fetchAll,
+    }
+  },
+}))
 
-const clusters = await esmock('../../src/lib/clusters.ts', {
-  '../../src/lib/fetcher.ts': fetcher,
-})
+const {heroku} = state
 
 describe('withCluster', () => {
   beforeEach(() => {
-    fetchOne = () => Promise.resolve(null)
-    fetchAll = () => Promise.resolve([])
+    state.fetchOne = () => Promise.resolve(null)
+    state.fetchAll = () => Promise.resolve([])
   })
 
   describe('with an explicit cluster argument', () => {
     it('propagates the error if the fetcher rejects the promise', async () => {
-      fetchOne = () => Promise.reject(new Error('oh snap'))
+      state.fetchOne = () => Promise.reject(new Error('oh snap'))
       let called = false
       try {
         await clusters.withCluster(
@@ -47,7 +52,7 @@ describe('withCluster', () => {
 
     it('invokes the callback with the returned add-on', async () => {
       const addon = {name: 'kafka-1'}
-      fetchOne = () => Promise.resolve(addon)
+      state.fetchOne = () => Promise.resolve(addon)
       let calledWith = addon
       await clusters.withCluster(
         heroku,
@@ -57,13 +62,13 @@ describe('withCluster', () => {
           calledWith = arg
         },
       )
-      expect(calledWith).to.equal(addon)
+      expect(calledWith).toBe(addon)
     })
   })
 
   describe('with no explicit cluster argument', () => {
     it('warns and exits if no add-ons are found', async () => {
-      fetchAll = () => Promise.resolve([])
+      state.fetchAll = () => Promise.resolve([])
       let called = false
       try {
         await clusters.withCluster(
@@ -76,13 +81,13 @@ describe('withCluster', () => {
         )
         expect.fail('Should have thrown an error')
       } catch (error: any) {
-        expect(error.message).to.match(/found no kafka add-ons on my-app/)
+        expect(error.message).toMatch(/found no kafka add-ons on my-app/)
         expect(called).to.be.false
       }
     })
 
     it('warns and exits if multiple add-ons are found', async () => {
-      fetchAll = () => Promise.resolve([{name: 'kafka-1'}, {name: 'kafka-2'}])
+      state.fetchAll = () => Promise.resolve([{name: 'kafka-1'}, {name: 'kafka-2'}])
       let called = false
       try {
         await clusters.withCluster(
@@ -95,14 +100,14 @@ describe('withCluster', () => {
         )
         expect.fail('Should have thrown an error')
       } catch (error: any) {
-        expect(error.message).to.match(/found more than one kafka add-on on my-app: kafka-1, kafka-2/)
+        expect(error.message).toMatch(/found more than one kafka add-on on my-app: kafka-1, kafka-2/)
         expect(called).to.be.false
       }
     })
 
     it('invokes the callback with the returned add-on', async () => {
       const addon = {name: 'kafka-1'}
-      fetchAll = () => Promise.resolve([addon])
+      state.fetchAll = () => Promise.resolve([addon])
       let calledWith = addon
       await clusters.withCluster(
         heroku,
@@ -112,7 +117,7 @@ describe('withCluster', () => {
           calledWith = arg
         },
       )
-      expect(calledWith).to.equal(addon)
+      expect(calledWith).toBe(addon)
     })
   })
 })
@@ -134,7 +139,7 @@ describe('topicConfig', () => {
     })
     const heroku = {request: mockRequest}
     const result = await clusters.topicConfig(heroku, addonId, topicName)
-    expect(result.name).to.equal(topicName)
+    expect(result.name).toBe(topicName)
   })
 
   it('finds the topic when prefixed', async () => {
@@ -154,7 +159,7 @@ describe('topicConfig', () => {
     })
     const heroku = {request: mockRequest}
     const result = await clusters.topicConfig(heroku, addonId, topicName)
-    expect(result.name).to.equal(topicName)
+    expect(result.name).toBe(topicName)
   })
 
   it('finds the topic if the prefix is specified explicitly', async () => {
@@ -174,7 +179,7 @@ describe('topicConfig', () => {
     })
     const heroku = {request: mockRequest}
     const result = await clusters.topicConfig(heroku, addonId, topicPrefix + topicName)
-    expect(result.name).to.equal(topicName)
+    expect(result.name).toBe(topicName)
   })
 
   it('exits if it cannot find the topic', async () => {
@@ -196,7 +201,7 @@ describe('topicConfig', () => {
       await clusters.topicConfig(heroku, addonId, topicName)
       expect.fail('Should have thrown an error')
     } catch (error: any) {
-      expect(error.message).to.equal(`topic ${topicName} not found`)
+      expect(error.message).toBe(`topic ${topicName} not found`)
     }
   })
 })

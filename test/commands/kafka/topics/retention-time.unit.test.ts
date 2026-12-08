@@ -1,8 +1,7 @@
-import {expect} from 'chai'
-import {
-  afterEach, beforeEach, describe, it,
-} from 'mocha'
 import nock from 'nock'
+import {
+  afterEach, beforeEach, describe, expect, it,
+} from 'vitest'
 
 import TopicsRetentionTime from '../../../../src/commands/kafka/topics/retention-time.js'
 import {runCommand} from '../../../helpers/run-command.js'
@@ -28,8 +27,8 @@ describe('kafka:topics:retention-time', () => {
 
   it('shows an error and exits with an unknown retention time value', async () => {
     const {error} = await runCommand(TopicsRetentionTime, ['topic-1', '1 fortnight', '--app', 'myapp'])
-    expect(error?.message).to.include("Unknown retention time '1 fortnight'")
-    expect(error?.message).to.include("expected 'disable' or value like '36h' or '10d'")
+    expect(error?.message).toContain("Unknown retention time '1 fortnight'")
+    expect(error?.message).toContain("expected 'disable' or value like '36h' or '10d'")
   })
 
   it('sets the retention time when the cleanup policy is mixed', async () => {
@@ -54,7 +53,7 @@ describe('kafka:topics:retention-time', () => {
     kafka.put(topicUrl('00000000-0000-0000-0000-000000000000', 'topic-1')).reply(200)
 
     const {stdout} = await runCommand(TopicsRetentionTime, ['topic-1', '10d', '--app', 'myapp'])
-    expect(stdout).to.include('Use `heroku kafka:topics:info topic-1` to monitor your topic.')
+    expect(stdout).toContain('Use `heroku kafka:topics:info topic-1` to monitor your topic.')
     api.done()
     kafka.done()
   })
@@ -78,7 +77,7 @@ describe('kafka:topics:retention-time', () => {
     kafka.put(topicUrl('00000000-0000-0000-0000-000000000000', 'topic-1')).reply(200)
 
     const {stdout} = await runCommand(TopicsRetentionTime, ['topic-1', 'disable', '--app', 'myapp'])
-    expect(stdout).to.include('Use `heroku kafka:topics:info topic-1` to monitor your topic.')
+    expect(stdout).toContain('Use `heroku kafka:topics:info topic-1` to monitor your topic.')
     api.done()
     kafka.done()
   })
@@ -105,7 +104,7 @@ describe('kafka:topics:retention-time', () => {
     kafka.put(topicUrl('00000000-0000-0000-0000-000000000000', 'topic-1')).reply(200)
 
     const {stdout} = await runCommand(TopicsRetentionTime, ['topic-1', '10d', '--app', 'myapp'])
-    expect(stdout).to.include('Use `heroku kafka:topics:info topic-1` to monitor your topic.')
+    expect(stdout).toContain('Use `heroku kafka:topics:info topic-1` to monitor your topic.')
     api.done()
     kafka.done()
   })
@@ -129,7 +128,7 @@ describe('kafka:topics:retention-time', () => {
     kafka.put(topicUrl('00000000-0000-0000-0000-000000000000', 'topic-1')).reply(200)
 
     const {stdout} = await runCommand(TopicsRetentionTime, ['topic-1', 'disable', '--app', 'myapp'])
-    expect(stdout).to.include('Use `heroku kafka:topics:info topic-1` to monitor your topic.')
+    expect(stdout).toContain('Use `heroku kafka:topics:info topic-1` to monitor your topic.')
     api.done()
     kafka.done()
   })

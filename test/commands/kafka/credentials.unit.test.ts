@@ -1,8 +1,7 @@
-import {expect} from 'chai'
-import {
-  afterEach, beforeEach, describe, it,
-} from 'mocha'
 import nock from 'nock'
+import {
+  afterEach, beforeEach, describe, expect, it,
+} from 'vitest'
 
 import Credentials from '../../../src/commands/kafka/credentials.js'
 import {runCommand} from '../../helpers/run-command.js'
@@ -37,13 +36,13 @@ describe('kafka:credentials', () => {
     kafka.post(credentialsUrl('00000000-0000-0000-0000-000000000000')).reply(200, {message: 'Rotated'})
 
     const {stdout} = await runCommand(Credentials, ['--app', 'myapp', '--reset'])
-    expect(stdout).to.equal('Rotated\n')
+    expect(stdout).toBe('Rotated\n')
     api.done()
     kafka.done()
   })
 
   it('requires the --reset flag', async () => {
     const {error} = await runCommand(Credentials, ['--app', 'myapp'])
-    expect(error?.message).to.include('Missing required flag reset')
+    expect(error?.message).toContain('Missing required flag reset')
   })
 })

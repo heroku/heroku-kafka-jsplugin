@@ -1,8 +1,7 @@
-import {expect} from 'chai'
-import {
-  afterEach, beforeEach, describe, it,
-} from 'mocha'
 import nock from 'nock'
+import {
+  afterEach, beforeEach, describe, expect, it,
+} from 'vitest'
 
 import TopicsCreate from '../../../../src/commands/kafka/topics/create.js'
 import {runCommand} from '../../../helpers/run-command.js'
@@ -26,8 +25,8 @@ describe('kafka:topics:create', () => {
 
   it('shows an error and exits with an invalid retention time', async () => {
     const {error} = await runCommand(TopicsCreate, ['topic-1', '--app', 'myapp', '--retention-time', '2 eons'])
-    expect(error?.message).to.include("Could not parse retention time '2 eons'")
-    expect(error?.message).to.include("expected value like '10d' or '36h'")
+    expect(error?.message).toContain("Could not parse retention time '2 eons'")
+    expect(error?.message).toContain("expected value like '10d' or '36h'")
   })
 
   it('passes the topic name and specified flags', async () => {
@@ -57,7 +56,7 @@ describe('kafka:topics:create', () => {
       '--partitions',
       '7',
     ])
-    expect(stdout).to.include('Use `heroku kafka:topics:info topic-1` to monitor your topic.')
+    expect(stdout).toContain('Use `heroku kafka:topics:info topic-1` to monitor your topic.')
     api.done()
     kafka.done()
   })
@@ -90,9 +89,9 @@ describe('kafka:topics:create', () => {
       '--partitions',
       '7',
     ])
-    expect(stdout).to.include('Use `heroku kafka:topics:info topic-1` to monitor your topic.')
-    expect(stdout).to.include(`Your topic is using the prefix ${prefix}`)
-    expect(stdout).to.include('https://devcenter.heroku.com/articles/multi-tenant-kafka-on-heroku#connecting-kafka-prefix')
+    expect(stdout).toContain('Use `heroku kafka:topics:info topic-1` to monitor your topic.')
+    expect(stdout).toContain(`Your topic is using the prefix ${prefix}`)
+    expect(stdout).toContain('https://devcenter.heroku.com/articles/multi-tenant-kafka-on-heroku#connecting-kafka-prefix')
     api.done()
     kafka.done()
   })
@@ -122,7 +121,7 @@ describe('kafka:topics:create', () => {
       '--partitions',
       '7',
     ])
-    expect(stdout).to.include('Use `heroku kafka:topics:info topic-1` to monitor your topic.')
+    expect(stdout).toContain('Use `heroku kafka:topics:info topic-1` to monitor your topic.')
     api.done()
     kafka.done()
   })
@@ -154,7 +153,7 @@ describe('kafka:topics:create', () => {
         '7',
         '--compaction',
       ])
-      expect(stdout).to.include('Use `heroku kafka:topics:info topic-1` to monitor your topic.')
+      expect(stdout).toContain('Use `heroku kafka:topics:info topic-1` to monitor your topic.')
       api.done()
       kafka.done()
     })
