@@ -1,8 +1,0 @@
-{
-  "require": ["./test/init.ts", "./test/helpers/hooks.ts"],
-  "spec": ["test/**/*.ts"],
-  "ignore": ["test/commands-old/**"],
-  "recursive": true,
-  "watch-files": ["test/**/*.ts", "src/**/*.ts"],
-  "node-option": ["import=tsx"]
-}

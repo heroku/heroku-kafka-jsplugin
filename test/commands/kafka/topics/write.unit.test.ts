@@ -1,9 +1,8 @@
-import {expect} from 'chai'
-import {
-  afterEach, beforeEach, describe, it,
-} from 'mocha'
 import nock from 'nock'
 import sinon from 'sinon'
+import {
+  afterEach, beforeEach, describe, expect, it,
+} from 'vitest'
 
 import TopicsWrite from '../../../../src/commands/kafka/topics/write.js'
 import {kafkaClient} from '../../../../src/lib/kafka.js'
@@ -39,19 +38,19 @@ describe('kafka:topics:write', () => {
 
   it('requires an app flag', async () => {
     const {error} = await runCommand(TopicsWrite, ['my-topic', 'my-message'])
-    expect(error?.message).to.include('Missing required flag app')
+    expect(error?.message).toContain('Missing required flag app')
   })
 
   it('requires a topic argument', async () => {
     const {error} = await runCommand(TopicsWrite, ['--app', 'myapp'])
-    expect(error?.message).to.include('Missing 2 required args')
-    expect(error?.message).to.include('topic')
-    expect(error?.message).to.include('message')
+    expect(error?.message).toContain('Missing 2 required args')
+    expect(error?.message).toContain('topic')
+    expect(error?.message).toContain('message')
   })
 
   it('requires a message argument', async () => {
     const {error} = await runCommand(TopicsWrite, ['my-topic', '--app', 'myapp'])
-    expect(error?.message).to.include('Missing 1 required arg')
+    expect(error?.message).toContain('Missing 1 required arg')
   })
 
   it('sends a message to a topic', async () => {
@@ -90,7 +89,7 @@ describe('kafka:topics:write', () => {
     expect(producer.send.calledOnce).to.be.true
     expect(producer.send.firstCall.args[0]).to.have.property('topic', 'my-topic')
     expect(producer.send.firstCall.args[0]).to.have.property('partition', 0)
-    expect(producer.send.firstCall.args[0].message).to.deep.equal({value: 'hello world'})
+    expect(producer.send.firstCall.args[0].message).toStrictEqual({value: 'hello world'})
     expect(producer.end.calledOnce).to.be.true
   })
 
@@ -127,7 +126,7 @@ describe('kafka:topics:write', () => {
     })
 
     const {error} = await runCommand(TopicsWrite, ['my-topic', 'hello world', '--app', 'myapp'])
-    expect(error?.message).to.include('Could not connect to kafka')
+    expect(error?.message).toContain('Could not connect to kafka')
   })
 
   it('handles send errors', async () => {
@@ -163,6 +162,6 @@ describe('kafka:topics:write', () => {
     })
 
     const {error} = await runCommand(TopicsWrite, ['my-topic', 'hello world', '--app', 'myapp'])
-    expect(error?.message).to.include('Could not write to topic')
+    expect(error?.message).toContain('Could not write to topic')
   })
 })

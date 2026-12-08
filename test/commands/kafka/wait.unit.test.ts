@@ -1,8 +1,7 @@
-import {expect} from 'chai'
-import {
-  afterEach, beforeEach, describe, it,
-} from 'mocha'
 import nock from 'nock'
+import {
+  afterEach, beforeEach, describe, expect, it,
+} from 'vitest'
 
 import Wait from '../../../src/commands/kafka/wait.js'
 import {runCommand} from '../../helpers/run-command.js'
@@ -50,9 +49,9 @@ describe('kafka:wait', () => {
     .get(waitUrl('00000000-0000-0000-0000-000000000000')).reply(200, {message: 'available', 'waiting?': false})
 
     const {stderr} = await runCommand(Wait, ['KAFKA_URL', '--app', 'myapp', '--wait-interval', '0.1'])
-    expect(stderr).to.include('Waiting for cluster kafka-1')
-    expect(stderr).to.include('pending')
-    expect(stderr).to.include('available')
+    expect(stderr).toContain('Waiting for cluster kafka-1')
+    expect(stderr).toContain('pending')
+    expect(stderr).toContain('available')
     api.done()
     kafka.done()
   })
@@ -86,7 +85,7 @@ describe('kafka:wait', () => {
     .get(waitUrl('00000000-0000-0000-0000-000000000001')).reply(200, {'waiting?': false})
 
     const {stderr} = await runCommand(Wait, ['--app', 'myapp'])
-    expect(stderr).to.equal('')
+    expect(stderr).toBe('')
     api.done()
     kafka.done()
   })
@@ -108,7 +107,7 @@ describe('kafka:wait', () => {
     .get(waitUrl('00000000-0000-0000-0000-000000000000')).reply(200, {'error?': true, message: 'this is an error message'})
 
     const {error} = await runCommand(Wait, ['--app', 'myapp'])
-    expect(error?.message).to.include('this is an error message')
+    expect(error?.message).toContain('this is an error message')
     api.done()
     kafka.done()
   })

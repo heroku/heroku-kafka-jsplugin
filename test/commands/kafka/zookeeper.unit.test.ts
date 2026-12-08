@@ -1,8 +1,7 @@
-import {expect} from 'chai'
-import {
-  afterEach, beforeEach, describe, it,
-} from 'mocha'
 import nock from 'nock'
+import {
+  afterEach, beforeEach, describe, expect, it,
+} from 'vitest'
 
 import Zookeeper from '../../../src/commands/kafka/zookeeper.js'
 import {runCommand} from '../../helpers/run-command.js'
@@ -24,7 +23,7 @@ describe('kafka:zookeeper', () => {
 
   it('shows an error and exits with unknown value', async () => {
     const {error} = await runCommand(Zookeeper, ['yep', '--app', 'myapp'])
-    expect(error?.message).to.include("Unknown value 'yep'")
+    expect(error?.message).toContain("Unknown value 'yep'")
   })
 
   it('warns and exits with an error if used with a non-Private Spaces cluster', async () => {
@@ -40,7 +39,7 @@ describe('kafka:zookeeper', () => {
     }])
 
     const {error} = await runCommand(Zookeeper, ['enable', '--app', 'myapp'])
-    expect(error?.message).to.include('`kafka:zookeeper` is only available in Heroku Private Spaces')
+    expect(error?.message).toContain('`kafka:zookeeper` is only available in Heroku Private Spaces')
     api.done()
   })
 
@@ -61,7 +60,7 @@ describe('kafka:zookeeper', () => {
       kafka.post(zookeeperUrl('00000000-0000-0000-0000-000000000000')).reply(200)
 
       const {stdout} = await runCommand(Zookeeper, [value, '--app', 'myapp'])
-      expect(stdout).to.equal('')
+      expect(stdout).toBe('')
       api.done()
       kafka.done()
     })
@@ -84,7 +83,7 @@ describe('kafka:zookeeper', () => {
       kafka.post(zookeeperUrl('00000000-0000-0000-0000-000000000000')).reply(200)
 
       const {stdout} = await runCommand(Zookeeper, [value, '--app', 'myapp'])
-      expect(stdout).to.equal('')
+      expect(stdout).toBe('')
       api.done()
       kafka.done()
     })

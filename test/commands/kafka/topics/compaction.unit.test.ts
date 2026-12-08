@@ -1,8 +1,7 @@
-import {expect} from 'chai'
-import {
-  afterEach, beforeEach, describe, it,
-} from 'mocha'
 import nock from 'nock'
+import {
+  afterEach, beforeEach, describe, expect, it,
+} from 'vitest'
 
 import TopicsCompaction from '../../../../src/commands/kafka/topics/compaction.js'
 import {runCommand} from '../../../helpers/run-command.js'
@@ -28,8 +27,8 @@ describe('kafka:topics:compaction', () => {
 
   it('shows an error and exits with unknown value', async () => {
     const {error} = await runCommand(TopicsCompaction, ['topic-1', 'yep', '--app', 'myapp'])
-    expect(error?.message).to.include("Unknown value 'yep'")
-    expect(error?.message).to.include("must be 'on' or 'enable' to enable, or 'off' or 'disable' to disable")
+    expect(error?.message).toContain("Unknown value 'yep'")
+    expect(error?.message).toContain("must be 'on' or 'enable' to enable, or 'off' or 'disable' to disable")
   })
 
   describe('if the cluster supports a mixed cleanup policy', () => {
@@ -59,7 +58,7 @@ describe('kafka:topics:compaction', () => {
         kafka.put(topicUrl('00000000-0000-0000-0000-000000000000', 'topic-1')).reply(200)
 
         const {stdout} = await runCommand(TopicsCompaction, ['topic-1', value, '--app', 'myapp'])
-        expect(stdout).to.include('Use `heroku kafka:topics:info topic-1` to monitor your topic.')
+        expect(stdout).toContain('Use `heroku kafka:topics:info topic-1` to monitor your topic.')
         api.done()
         kafka.done()
       })
@@ -88,7 +87,7 @@ describe('kafka:topics:compaction', () => {
         kafka.put(topicUrl('00000000-0000-0000-0000-000000000000', 'topic-1')).reply(200)
 
         const {stdout} = await runCommand(TopicsCompaction, ['topic-1', value, '--app', 'myapp'])
-        expect(stdout).to.include('Use `heroku kafka:topics:info topic-1` to monitor your topic.')
+        expect(stdout).toContain('Use `heroku kafka:topics:info topic-1` to monitor your topic.')
         api.done()
         kafka.done()
       })
@@ -115,7 +114,7 @@ describe('kafka:topics:compaction', () => {
         kafka.put(topicUrl('00000000-0000-0000-0000-000000000000', 'topic-1')).reply(200)
 
         const {stdout} = await runCommand(TopicsCompaction, ['topic-1', value, '--app', 'myapp'])
-        expect(stdout).to.include('Use `heroku kafka:topics:info topic-1` to monitor your topic.')
+        expect(stdout).toContain('Use `heroku kafka:topics:info topic-1` to monitor your topic.')
         api.done()
         kafka.done()
       })
@@ -149,7 +148,7 @@ describe('kafka:topics:compaction', () => {
         kafka.put(topicUrl('00000000-0000-0000-0000-000000000000', 'topic-1')).reply(200)
 
         const {stdout} = await runCommand(TopicsCompaction, ['topic-1', value, '--app', 'myapp'])
-        expect(stdout).to.include('Use `heroku kafka:topics:info topic-1` to monitor your topic.')
+        expect(stdout).toContain('Use `heroku kafka:topics:info topic-1` to monitor your topic.')
         api.done()
         kafka.done()
       })
@@ -178,7 +177,7 @@ describe('kafka:topics:compaction', () => {
         kafka.put(topicUrl('00000000-0000-0000-0000-000000000000', 'topic-1')).reply(200)
 
         const {stdout} = await runCommand(TopicsCompaction, ['topic-1', value, '--app', 'myapp'])
-        expect(stdout).to.include('Use `heroku kafka:topics:info topic-1` to monitor your topic.')
+        expect(stdout).toContain('Use `heroku kafka:topics:info topic-1` to monitor your topic.')
         api.done()
         kafka.done()
       })

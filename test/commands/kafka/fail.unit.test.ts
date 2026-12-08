@@ -1,9 +1,8 @@
 import {hux} from '@heroku/heroku-cli-util'
-import {expect} from 'chai'
-import {
-  afterEach, beforeEach, describe, it,
-} from 'mocha'
 import nock from 'nock'
+import {
+  afterEach, beforeEach, describe, expect, it,
+} from 'vitest'
 
 import Fail from '../../../src/commands/kafka/fail.js'
 import {runCommand} from '../../helpers/run-command.js'
@@ -57,10 +56,10 @@ describe('kafka:fail', () => {
     await runCommand(Fail, ['--app', 'myapp', '--confirm', 'myapp'])
 
     expect(confirmCommandCalled).to.be.true
-    expect(comparison).to.equal('myapp')
-    expect(confirmation).to.equal('myapp')
-    expect(warningMessage).to.include('This command will affect the cluster: kafka-1')
-    expect(warningMessage).to.include('This command will forcibly terminate nodes in your cluster at random')
+    expect(comparison).toBe('myapp')
+    expect(confirmation).toBe('myapp')
+    expect(warningMessage).toContain('This command will affect the cluster: kafka-1')
+    expect(warningMessage).toContain('This command will forcibly terminate nodes in your cluster at random')
     api.done()
   })
 
@@ -79,7 +78,7 @@ describe('kafka:fail', () => {
     kafka.post(failUrl('00000000-0000-0000-0000-000000000000')).reply(200, {message: 'Triggered failure on node 1.2.3.4'})
 
     const {stdout} = await runCommand(Fail, ['--app', 'myapp', '--confirm', 'myapp'])
-    expect(stdout).to.include('Triggered failure on node 1.2.3.4')
+    expect(stdout).toContain('Triggered failure on node 1.2.3.4')
     api.done()
     kafka.done()
   })
@@ -99,7 +98,7 @@ describe('kafka:fail', () => {
     kafka.post(failUrl('00000000-0000-0000-0000-000000000000')).reply(200, {message: 'Triggered failure on node 1.2.3.4'})
 
     const {stdout} = await runCommand(Fail, ['--app', 'myapp', '--confirm', 'myapp', '--catastrophic'])
-    expect(stdout).to.include('Triggered failure on node 1.2.3.4')
+    expect(stdout).toContain('Triggered failure on node 1.2.3.4')
     api.done()
     kafka.done()
   })
@@ -119,7 +118,7 @@ describe('kafka:fail', () => {
     kafka.post(failUrl('00000000-0000-0000-0000-000000000000')).reply(200, {message: 'Triggered failure on node 1.2.3.4'})
 
     const {stdout} = await runCommand(Fail, ['--app', 'myapp', '--confirm', 'myapp', '--zookeeper'])
-    expect(stdout).to.include('Triggered failure on node 1.2.3.4')
+    expect(stdout).toContain('Triggered failure on node 1.2.3.4')
     api.done()
     kafka.done()
   })

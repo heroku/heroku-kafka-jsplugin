@@ -1,9 +1,8 @@
 import {hux} from '@heroku/heroku-cli-util'
-import {expect} from 'chai'
-import {
-  afterEach, beforeEach, describe, it,
-} from 'mocha'
 import nock from 'nock'
+import {
+  afterEach, beforeEach, describe, expect, it,
+} from 'vitest'
 
 import Upgrade from '../../../src/commands/kafka/upgrade.js'
 import {runCommand} from '../../helpers/run-command.js'
@@ -57,10 +56,10 @@ describe('kafka:upgrade', () => {
     await runCommand(Upgrade, ['--app', 'myapp', '--confirm', 'myapp', '--version', '0.10'])
 
     expect(confirmCommandCalled).to.be.true
-    expect(comparison).to.equal('myapp')
-    expect(confirmation).to.equal('myapp')
-    expect(warningMessage).to.include('This command will upgrade the brokers of the cluster to version 0.10')
-    expect(warningMessage).to.include('Upgrading the cluster involves rolling restarts of brokers')
+    expect(comparison).toBe('myapp')
+    expect(confirmation).toBe('myapp')
+    expect(warningMessage).toContain('This command will upgrade the brokers of the cluster to version 0.10')
+    expect(warningMessage).toContain('Upgrading the cluster involves rolling restarts of brokers')
     api.done()
     kafka.done()
   })
@@ -80,7 +79,7 @@ describe('kafka:upgrade', () => {
     kafka.put(upgradeUrl('00000000-0000-0000-0000-000000000000')).reply(200)
 
     const {stdout} = await runCommand(Upgrade, ['--app', 'myapp', '--confirm', 'myapp', '--version', '0.10'])
-    expect(stdout).to.include('Use `heroku kafka:wait` to monitor the upgrade.')
+    expect(stdout).toContain('Use `heroku kafka:wait` to monitor the upgrade.')
     api.done()
     kafka.done()
   })

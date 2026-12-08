@@ -1,8 +1,7 @@
-import {expect} from 'chai'
-import {
-  afterEach, beforeEach, describe, it,
-} from 'mocha'
 import nock from 'nock'
+import {
+  afterEach, beforeEach, describe, expect, it,
+} from 'vitest'
 
 import ConsumerGroups from '../../../../src/commands/kafka/consumer-groups/index.js'
 import {runCommand} from '../../../helpers/run-command.js'
@@ -44,10 +43,10 @@ describe('kafka:consumer-groups', () => {
     })
 
     const {stdout} = await runCommand(ConsumerGroups, ['--app', 'myapp'])
-    expect(stdout).to.include('=== Kafka Consumer Groups on HEROKU_KAFKA')
-    expect(stdout).to.include('Name')
-    expect(stdout).to.include('consumer-group-1')
-    expect(stdout).to.include('consumer-group-2')
+    expect(stdout).toContain('=== Kafka Consumer Groups on HEROKU_KAFKA')
+    expect(stdout).toContain('Name')
+    expect(stdout).toContain('consumer-group-1')
+    expect(stdout).toContain('consumer-group-2')
     api.done()
   })
 
@@ -69,8 +68,8 @@ describe('kafka:consumer-groups', () => {
     })
 
     const {stdout} = await runCommand(ConsumerGroups, ['--app', 'myapp'])
-    expect(stdout).to.include('No consumer groups found on this Kafka cluster.')
-    expect(stdout).to.include('Use heroku kafka:consumer-groups:create to create a consumer group.')
+    expect(stdout).toContain('No consumer groups found on this Kafka cluster.')
+    expect(stdout).toContain('Use heroku kafka:consumer-groups:create to create a consumer group.')
     api.done()
   })
 })

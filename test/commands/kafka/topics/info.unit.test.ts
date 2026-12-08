@@ -1,8 +1,7 @@
-import {expect} from 'chai'
-import {
-  afterEach, beforeEach, describe, it,
-} from 'mocha'
 import nock from 'nock'
+import {
+  afterEach, beforeEach, describe, expect, it,
+} from 'vitest'
 
 import TopicsInfo from '../../../../src/commands/kafka/topics/info.js'
 import {runCommand} from '../../../helpers/run-command.js'
@@ -51,13 +50,13 @@ describe('kafka:topics:info', () => {
     })
 
     const {stdout} = await runCommand(TopicsInfo, ['topic-1', '--app', 'myapp'])
-    expect(stdout).to.include('kafka-1 :: topic-1')
-    expect(stdout).to.match(/Producers:\s+0 messages\/second \(0 bytes\/second\) total/)
-    expect(stdout).to.match(/Consumers:\s+0 bytes\/second total/)
-    expect(stdout).to.match(/Partitions:\s+3 partitions/)
-    expect(stdout).to.match(/Replication Factor:\s+3/)
-    expect(stdout).to.match(/Compaction:\s+Compaction is disabled for topic-1/)
-    expect(stdout).to.match(/Retention:\s+24 hours/)
+    expect(stdout).toContain('kafka-1 :: topic-1')
+    expect(stdout).toMatch(/Producers:\s+0 messages\/second \(0 bytes\/second\) total/)
+    expect(stdout).toMatch(/Consumers:\s+0 bytes\/second total/)
+    expect(stdout).toMatch(/Partitions:\s+3 partitions/)
+    expect(stdout).toMatch(/Replication Factor:\s+3/)
+    expect(stdout).toMatch(/Compaction:\s+Compaction is disabled for topic-1/)
+    expect(stdout).toMatch(/Retention:\s+24 hours/)
     api.done()
     kafka.done()
   })
@@ -92,9 +91,9 @@ describe('kafka:topics:info', () => {
     })
 
     const {stdout} = await runCommand(TopicsInfo, ['topic-1', '--app', 'myapp'])
-    expect(stdout).to.include('kafka-1 :: topic-1')
-    expect(stdout).to.match(/Topic Prefix:\s+wisła-12345\./)
-    expect(stdout).to.match(/Producers:\s+0 messages\/second \(0 bytes\/second\) total/)
+    expect(stdout).toContain('kafka-1 :: topic-1')
+    expect(stdout).toMatch(/Topic Prefix:\s+wisła-12345\./)
+    expect(stdout).toMatch(/Producers:\s+0 messages\/second \(0 bytes\/second\) total/)
     api.done()
     kafka.done()
   })
@@ -128,7 +127,7 @@ describe('kafka:topics:info', () => {
     })
 
     const {error} = await runCommand(TopicsInfo, ['topic-1', '--app', 'myapp'])
-    expect(error?.message).to.include('topic topic-1 is not available yet')
+    expect(error?.message).toContain('topic topic-1 is not available yet')
     api.done()
     kafka.done()
   })
@@ -162,7 +161,7 @@ describe('kafka:topics:info', () => {
     })
 
     const {error} = await runCommand(TopicsInfo, ['topic-1', '--app', 'myapp'])
-    expect(error?.message).to.include('topic topic-1 not found')
+    expect(error?.message).toContain('topic topic-1 not found')
     api.done()
     kafka.done()
   })

@@ -1,8 +1,8 @@
-import {
-  afterEach, beforeEach, describe, it,
-} from 'mocha'
 import nock from 'nock'
 import expect from 'unexpected'
+import {
+  afterEach, beforeEach, describe, it,
+} from 'vitest'
 
 import * as resolve from '../../src/lib/resolve.js'
 

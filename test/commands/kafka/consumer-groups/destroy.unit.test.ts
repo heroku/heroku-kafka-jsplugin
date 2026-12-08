@@ -1,9 +1,8 @@
 import {hux} from '@heroku/heroku-cli-util'
-import {expect} from 'chai'
-import {
-  afterEach, beforeEach, describe, it,
-} from 'mocha'
 import nock from 'nock'
+import {
+  afterEach, beforeEach, describe, expect, it,
+} from 'vitest'
 
 import ConsumerGroupsDestroy from '../../../../src/commands/kafka/consumer-groups/destroy.js'
 import {runCommand} from '../../../helpers/run-command.js'
@@ -48,7 +47,7 @@ describe('kafka:consumer-groups:destroy', () => {
     }).reply(200)
 
     const {stdout} = await runCommand(ConsumerGroupsDestroy, ['consumer-group-1', '--app', 'myapp', '--confirm', 'myapp'])
-    expect(stdout).to.include('Your consumer group has been deleted')
+    expect(stdout).toContain('Your consumer group has been deleted')
     api.done()
   })
 
@@ -85,9 +84,9 @@ describe('kafka:consumer-groups:destroy', () => {
     await runCommand(ConsumerGroupsDestroy, ['consumer-group-1', '--app', 'myapp', '--confirm', 'myapp'])
 
     expect(confirmCommandCalled).to.be.true
-    expect(comparison).to.equal('myapp')
-    expect(confirmation).to.equal('myapp')
-    expect(warningMessage).to.equal('This command will affect the cluster: kafka-1, which is on myapp')
+    expect(comparison).toBe('myapp')
+    expect(confirmation).toBe('myapp')
+    expect(warningMessage).toBe('This command will affect the cluster: kafka-1, which is on myapp')
     api.done()
   })
 })

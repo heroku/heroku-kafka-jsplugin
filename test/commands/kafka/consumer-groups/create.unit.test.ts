@@ -1,8 +1,7 @@
-import {expect} from 'chai'
-import {
-  afterEach, beforeEach, describe, it,
-} from 'mocha'
 import nock from 'nock'
+import {
+  afterEach, beforeEach, describe, expect, it,
+} from 'vitest'
 
 import ConsumerGroupsCreate from '../../../../src/commands/kafka/consumer-groups/create.js'
 import {runCommand} from '../../../helpers/run-command.js'
@@ -38,7 +37,7 @@ describe('kafka:consumer-groups:create', () => {
     .reply(200)
 
     const {stdout} = await runCommand(ConsumerGroupsCreate, ['consumer-group-1', '--app', 'myapp'])
-    expect(stdout).to.include('Use `heroku kafka:consumer-groups` to list your consumer groups.')
+    expect(stdout).toContain('Use `heroku kafka:consumer-groups` to list your consumer groups.')
     api.done()
   })
 
@@ -58,7 +57,7 @@ describe('kafka:consumer-groups:create', () => {
     .reply(400, {message: 'this command is not required or enabled on dedicated clusters'})
 
     const {stderr} = await runCommand(ConsumerGroupsCreate, ['consumer-group-1', '--app', 'myapp'])
-    expect(stderr).to.include('kafka-1 does not need consumer groups managed explicitly')
+    expect(stderr).toContain('kafka-1 does not need consumer groups managed explicitly')
     api.done()
   })
 })

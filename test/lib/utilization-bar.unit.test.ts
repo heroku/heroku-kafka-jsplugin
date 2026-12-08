@@ -1,5 +1,5 @@
-import {expect} from 'chai'
-import {describe, it} from 'mocha'
+
+import {describe, expect, it} from 'vitest'
 
 import utilizationBar from '../../src/lib/utilization-bar.js'
 
@@ -20,13 +20,13 @@ describe('utilizationBar', function () {
     it(`Renders a ${current}/${total} bar correctly`, function () {
       const resultWithANSI = utilizationBar(current, total)
 
-      const resultWithoutANSI = resultWithANSI.replace(/\u001B\[[0-?]*[ -/]*[@-~]/g, '')
+      const resultWithoutANSI = resultWithANSI.replaceAll(/\u001B\[[0-?]*[ -/]*[@-~]/g, '')
       const result2WithANSI = utilizationBar(current, total, 15)
 
-      const result2WithoutANSI = result2WithANSI.replace(/\u001B\[[0-?]*[ -/]*[@-~]/g, '')
+      const result2WithoutANSI = result2WithANSI.replaceAll(/\u001B\[[0-?]*[ -/]*[@-~]/g, '')
 
-      expect(resultWithoutANSI).to.equal(expected10)
-      expect(result2WithoutANSI).to.equal(expected15)
+      expect(resultWithoutANSI).toBe(expected10)
+      expect(result2WithoutANSI).toBe(expected15)
     })
   }
 })

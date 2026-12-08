@@ -1,17 +1,11 @@
 import oclifConfig from 'eslint-config-oclif'
-import globals from 'globals'
 
 export default [
   {
-    ignores: ['node_modules/**', '.nyc_output/**', 'dist/**', '**/*.d.ts', 'types/**', 'workflows-repo/**'],
+    ignores: ['node_modules/**', 'coverage/**', 'dist/**', '**/*.d.ts', 'types/**', 'workflows-repo/**'],
   },
   ...oclifConfig,
   {
-    languageOptions: {
-      globals: {
-        ...globals.mocha,
-      },
-    },
     rules: {
       '@stylistic/indent-binary-ops': 'off',
       '@typescript-eslint/no-explicit-any': 'warn',

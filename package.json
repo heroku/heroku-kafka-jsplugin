@@ -17,28 +17,22 @@
     "lodash.memoize": "^4.1.2"
   },
   "devDependencies": {
-    "@types/chai": "^5.2.3",
     "@types/debug": "^4.1.12",
     "@types/humanize-plus": "^1.8.2",
     "@types/lodash.memoize": "^4.1.9",
-    "@types/mocha": "^10.0.10",
     "@types/node": "^26.6.2",
     "@types/sinon": "^22.0.0",
+    "@vitest/coverage-v8": "^5.1.2",
     "ansis": "^4.2.0",
-    "chai": "^6.2.2",
     "eslint": "^9.39.4",
     "eslint-config-oclif": "^6.0",
-    "esmock": "^2.7.3",
-    "globals": "^13.24.0",
-    "mocha": "^11.1.0",
     "nock": "^14.0.1",
-    "nyc": "^18.0.0",
     "oclif": "^4.22.87",
     "rimraf": "^6.1.3",
     "sinon": "^22.1.0",
-    "tsx": "^4.21.0",
     "typescript": "^5.9.3",
-    "unexpected": "^13.2.1"
+    "unexpected": "^13.2.1",
+    "vitest": "^5.1.2"
   },
   "files": [
     "dist",
@@ -79,29 +73,16 @@
     "readme": "oclif readme",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
-    "test": "mocha",
-    "test:watch": "mocha --parallel --watch --reporter dot --timeout 20000",
-    "test:coverage": "nyc --reporter=text-summary --reporter=lcovonly mocha",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:coverage": "vitest run --coverage --coverage.reporter=text-summary --coverage.reporter=lcovonly",
     "docs:generate": "npm run build && npm run manifest && oclif readme --output-dir docs --multi",
     "prepare": "npm run build && npm run manifest",
     "postpack": "rimraf oclif.manifest.json"
   },
   "overrides": {
-    "serialize-javascript": "^7.0.5",
-    "diff": "^8.0.3",
     "@oclif/core": {
       "minimatch": "^11.0.10"
-    },
-    "mocha": {
-      "minimatch": "^11.0.10",
-      "glob": "^14.0.6"
-    },
-    "nyc": {
-      "glob": "^14.0.6"
-    },
-    "test-exclude": {
-      "minimatch": "^11.0.10",
-      "glob": "^14.0.6"
     }
   }
 }
