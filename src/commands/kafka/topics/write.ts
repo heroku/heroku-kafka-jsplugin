@@ -7,7 +7,6 @@ import * as kafka from '../../../lib/kafka.js'
 import {Addon, clusterConfig} from '../../../lib/shared.js'
 
 const CLIENT_ID = 'heroku-write-producer'
-const IDLE_TIMEOUT = 1000
 
 export default class TopicsWrite extends Command {
   static args = {
@@ -38,24 +37,15 @@ export default class TopicsWrite extends Command {
         {headers: {'accept-inclusion': 'config_vars'}},
       )
       const config = clusterConfig(attachment, appConfig)
-
-      const producer = await kafka.createProducer({
-        idleTimeout: IDLE_TIMEOUT,
-        clientId: CLIENT_ID,
-        connectionString: config.url,
-        ssl: {
-          clientCert: config.clientCert,
-          clientCertKey: config.clientCertKey,
-        },
-        logger: {
-          logLevel: 0,
-        },
-      })
+      const producer = kafka.kafkaClient.createProducer(config, CLIENT_ID)
 
       try {
-        await producer.init()
+        // Connect and fetch cluster metadata up front, so connection problems are
+        // reported separately from produce errors.
+        await producer.metadata({topics: []})
       } catch (error) {
         debug(error)
+        await producer.close(true).catch(debug)
         this.error('Could not connect to kafka')
       }
 
@@ -64,26 +54,22 @@ export default class TopicsWrite extends Command {
         topicName = config.prefix + topicName
       }
 
-      const partition = parseInt(flags.partition) || 0
+      const partition = Number.parseInt(flags.partition, 10) || 0
       const {key} = flags
 
-      const message: any = {value: args.message}
-      if (key) {
-        message.key = key
-      }
-
-      const payload = {
-        topic: topicName,
-        partition,
-        message,
-      }
-
       try {
-        await producer.send(payload)
-        producer.end()
+        // send() rejects if the broker returns an error for the message, so a failed
+        // write exits non-zero instead of being dropped silently.
+        await producer.send({
+          messages: [{
+            key, partition, topic: topicName, value: args.message,
+          }],
+        })
       } catch (error) {
         debug(error)
-        this.error('Could not write to topic')
+        this.error(`Could not write to topic: ${kafka.errorMessage(error)}`)
+      } finally {
+        await producer.close().catch(debug)
       }
     })
   }

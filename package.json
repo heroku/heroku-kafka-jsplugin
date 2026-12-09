@@ -10,8 +10,8 @@
     "@heroku-cli/command": "^13.0.0",
     "@heroku-cli/schema": "^2.0.1",
     "@heroku/heroku-cli-util": "^10.9.0",
-    "@heroku/no-kafka": "^2.4.1",
     "@oclif/core": "^4",
+    "@platformatic/kafka": "^2.21.0",
     "debug": "^4.4.3",
     "humanize-plus": "^1.8.2",
     "lodash.memoize": "^4.1.2"
@@ -43,7 +43,7 @@
   ],
   "license": "ISC",
   "engines": {
-    "node": ">=20.0.0"
+    "node": ">=22.22.0"
   },
   "main": "dist/commands/index.js",
   "type": "module",

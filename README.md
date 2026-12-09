@@ -35,7 +35,7 @@ $ heroku plugins:install heroku-kafka
 
 For normal development, the initial setup is:
 ``` sh-session
-# ensure node 20.x or higher is installed
+# ensure node 22.22 or higher is installed
 $ npm install
 $ heroku plugins:link
 ```
