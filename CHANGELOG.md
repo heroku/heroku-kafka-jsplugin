@@ -1,5 +1,14 @@
 # Changelog
 
+## [3.0.7](https://github.com/heroku/heroku-kafka-jsplugin/compare/heroku-kafka-v3.0.6...heroku-kafka-v3.0.7) (2026-12-10)
+
+
+### Dependencies
+
+* bump cross-spawn from 7.0.6 to 7.1.2 ([#360](https://github.com/heroku/heroku-kafka-jsplugin/issues/360)) ([b0ff6d5](https://github.com/heroku/heroku-kafka-jsplugin/commit/b0ff6d5f3c7cc7abde487e54b9979423ad819ef6))
+* bump fast-xml-parser from 5.12.0 to 5.12.1 ([#359](https://github.com/heroku/heroku-kafka-jsplugin/issues/359)) ([75124b0](https://github.com/heroku/heroku-kafka-jsplugin/commit/75124b0b448fddee765bbc9175cfbf9c7d073a1f))
+* bump ws from 8.22.0 to 8.23.1 ([#361](https://github.com/heroku/heroku-kafka-jsplugin/issues/361)) ([ebad285](https://github.com/heroku/heroku-kafka-jsplugin/commit/ebad2858c0ab1d06906256f37332907bb47fbc3d))
+
 ## [3.0.6](https://github.com/heroku/heroku-kafka-jsplugin/compare/heroku-kafka-v3.0.5...heroku-kafka-v3.0.6) (2026-11-20)
 
 
