@@ -1,6 +1,9 @@
 import {Command, flags} from '@heroku-cli/command'
 import {Args, ux} from '@oclif/core'
-import {findErrorBy, IS_CONTROL, type RecordsBatch} from '@platformatic/kafka'
+import {
+  type Consumer, IS_CONTROL, MultipleErrors, ProtocolError, protocolErrors, type RecordsBatch, ResponseError,
+} from '@platformatic/kafka'
+import {setTimeout as delay} from 'node:timers/promises'
 
 import {withCluster} from '../../../lib/clusters.js'
 import debug from '../../../lib/debug.js'
@@ -11,6 +14,61 @@ const CLIENT_ID = 'heroku-tail-consumer'
 const MAX_LENGTH = 80
 const MAX_WAIT_MS = 500
 const PARTITION_MAX_BYTES = 1024 * 1024
+const LEADER_RETRY_DELAY_MS = 250
+const LEADER_ERROR_CODES = new Set([
+  protocolErrors.FENCED_LEADER_EPOCH.code,
+  protocolErrors.LEADER_NOT_AVAILABLE.code,
+  protocolErrors.NOT_LEADER_OR_FOLLOWER.code,
+  protocolErrors.UNKNOWN_LEADER_EPOCH.code,
+])
+
+type FetchResponse = Awaited<ReturnType<Consumer['fetch']>>
+
+function lastAttemptError(error: unknown): unknown {
+  while (error instanceof MultipleErrors && !(error instanceof ResponseError)) {
+    error = error.errors.at(-1)
+  }
+
+  return error
+}
+
+function isLeaderError(error: unknown): boolean {
+  if (error instanceof ProtocolError) return LEADER_ERROR_CODES.has(error.apiCode)
+  return error instanceof ResponseError && error.errors.length > 0 && error.errors.every(cause => isLeaderError(cause))
+}
+
+function ignoreLeaderError(error: unknown) {
+  if (!isLeaderError(lastAttemptError(error))) throw error
+}
+
+function recoverFetch(error: unknown) {
+  const failure = lastAttemptError(error)
+  if (isLeaderError(failure)) return {expired: [], refreshMetadata: true}
+  if (!(failure instanceof ResponseError)) throw error
+
+  const response = failure.response as FetchResponse | undefined
+  if (response?.errorCode !== 0 || !Array.isArray(response.responses)) throw error
+
+  const failed = response.responses.flatMap(({partitions}) => partitions.filter(({errorCode}) => errorCode !== 0))
+  const outOfRange = protocolErrors.OFFSET_OUT_OF_RANGE.code
+  if (failed.length === 0 || failed.some(({errorCode}) => errorCode !== outOfRange && !LEADER_ERROR_CODES.has(errorCode))) throw error
+
+  // A rejected fetch can contain records from healthy partitions that the client
+  // has not filtered for aborted transactions. Fetch those partitions again.
+  return {
+    expired: failed.filter(({errorCode}) => errorCode === outOfRange).map(({partitionIndex}) => partitionIndex),
+    refreshMetadata: failed.some(({errorCode}) => LEADER_ERROR_CODES.has(errorCode)),
+  }
+}
+
+async function resetExpiredOffsets(consumer: Consumer, topic: string, partitions: number[], offsets: bigint[]) {
+  const latest = await consumer.listOffsets({partitions: {[topic]: partitions}, topics: [topic]}).catch(ignoreLeaderError)
+  if (!latest) return false
+
+  const newOffsets = latest.get(topic)!
+  for (const partition of partitions) offsets[partition] = newOffsets[partition]
+  return true
+}
 
 // Prints each message at or after offsets[partition] and advances offsets[partition],
 // in the same `<topic> <partition> <offset> <length> <value>` format as before.
@@ -23,7 +81,6 @@ function printBatches(topic: string, partition: number, batches: RecordsBatch[],
       const offset = batch.firstOffset + BigInt(record.offsetDelta)
       // A fetch can return a batch that starts before the requested offset.
       if (offset < offsets[partition]) continue
-      offsets[partition] = offset + 1n
       if (isControl) continue
       const {value} = record
       if (value === null || value === undefined) {
@@ -32,6 +89,10 @@ function printBatches(topic: string, partition: number, batches: RecordsBatch[],
         ux.stdout(`${topic} ${partition} ${offset} ${value.length} ${value.toString('utf8', 0, Math.min(value.length, maxLength))}`)
       }
     }
+
+    // Read-committed fetches can return an aborted batch with no visible records.
+    const nextOffset = batch.firstOffset + BigInt(batch.lastOffsetDelta) + 1n
+    if (nextOffset > offsets[partition]) offsets[partition] = nextOffset
   }
 }
 
@@ -93,20 +154,39 @@ export default class TopicsTail extends Command {
       const maxLength = Number.parseInt(flags['max-length'] || '', 10) || MAX_LENGTH
       // tail is meant to keep going until the user hits Ctrl-C
       const stop = new AbortController()
-      process.once('SIGINT', () => stop.abort())
+      const stopTailing = () => stop.abort()
+      process.once('SIGINT', stopTailing)
 
       try {
+        let refreshMetadata = false
         while (!stop.signal.aborted) {
-          // Metadata is cached by the client and refreshed after leader changes.
+          if (refreshMetadata) {
+            // eslint-disable-next-line no-await-in-loop
+            await delay(LEADER_RETRY_DELAY_MS)
+            if (stop.signal.aborted) break
+          }
+
           // eslint-disable-next-line no-await-in-loop
-          const topic = (await consumer.metadata({topics: [topicName]})).topics.get(topicName)!
+          const metadata = await consumer.metadata({forceUpdate: refreshMetadata, topics: [topicName]}).catch(ignoreLeaderError)
+          refreshMetadata = false
+          if (!metadata) {
+            refreshMetadata = true
+            continue
+          }
+
+          const topic = metadata.topics.get(topicName)!
           const partitionsByLeader = new Map<number, number[]>()
           for (const [partition, {leader}] of topic.partitions.entries()) {
+            if (leader < 0) {
+              refreshMetadata = true
+              continue
+            }
+
             partitionsByLeader.set(leader, [...(partitionsByLeader.get(leader) ?? []), partition])
           }
 
           // eslint-disable-next-line no-await-in-loop
-          await Promise.all([...partitionsByLeader].map(async ([node, partitions]) => {
+          const recoveries = await Promise.all([...partitionsByLeader].map(async ([node, partitions]) => {
             try {
               const response = await consumer.fetch({
                 maxWaitTime: MAX_WAIT_MS,
@@ -126,22 +206,27 @@ export default class TopicsTail extends Command {
                 printBatches(args.topic, partitionIndex, records ?? [], offsets, maxLength)
               }
             } catch (error) {
-              // Messages were deleted by retention before we read them: skip to the end.
-              if (!findErrorBy(error as Error, 'apiId', 'OFFSET_OUT_OF_RANGE')) {
-                // Leader moves and network errors were already retried by fetch().
-                throw error
-              }
-
               debug(error)
-              const latest = (await consumer.listOffsets({topics: [topicName]})).get(topicName)!
-              for (const partition of partitions) offsets[partition] = latest[partition]
+              return recoverFetch(error)
             }
           }))
+
+          // Direct fetch retries can keep using the old leader. Regroup with fresh
+          // topic metadata on the next iteration, keeping every partition's offset.
+          refreshMetadata ||= recoveries.some(recovery => recovery?.refreshMetadata)
+          const expired = recoveries.flatMap(recovery => recovery?.expired ?? [])
+          if (expired.length > 0 && !stop.signal.aborted) {
+            // eslint-disable-next-line no-await-in-loop
+            const reset = await resetExpiredOffsets(consumer, topicName, expired, offsets)
+            refreshMetadata ||= !reset
+          }
         }
       } catch (error) {
         debug(error)
         await consumer.close(true).catch(debug)
         this.error(`Could not read from topic: ${kafka.errorMessage(error)}`)
+      } finally {
+        process.removeListener('SIGINT', stopTailing)
       }
 
       await consumer.close().catch(debug)

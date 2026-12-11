@@ -1,4 +1,6 @@
-import {IS_CONTROL, ProtocolError} from '@platformatic/kafka'
+import {
+  IS_CONTROL, IS_TRANSACTIONAL, MultipleErrors, ProtocolError, protocolErrors, ResponseError,
+} from '@platformatic/kafka'
 import nock from 'nock'
 import sinon from 'sinon'
 import {
@@ -29,7 +31,10 @@ function stubApi(api: nock.Scope, prefix?: string) {
 }
 
 const record = (offsetDelta: number, value: null | string) => ({offsetDelta, value: value === null ? null : Buffer.from(value)})
-const fetchResponse = (partitionIndex: number, records: any[]) => ({responses: [{partitions: [{partitionIndex, records}], topicId: 'topic-id'}]})
+const fetchResponse = (partitionIndex: number, records: any[]) => ({
+  errorCode: 0,
+  responses: [{partitions: [{errorCode: 0, partitionIndex, records}], topicId: 'topic-id'}],
+})
 
 describe('kafka:topics:tail', () => {
   let api: nock.Scope
@@ -81,11 +86,17 @@ describe('kafka:topics:tail', () => {
     stubApi(api)
     fetchOnceThenStop({
       // The batch starts before the requested offset 5; offset 4 must be skipped.
-      1: fetchResponse(0, [{attributes: 0, firstOffset: 4n, records: [record(0, 'old'), record(1, 'hello'), record(2, null)]}]),
+      1: fetchResponse(0, [{
+        attributes: 0, firstOffset: 4n, lastOffsetDelta: 2, records: [record(0, 'old'), record(1, 'hello'), record(2, null)],
+      }]),
       // A transaction marker at offset 7, then a message longer than --max-length.
       2: fetchResponse(1, [
-        {attributes: IS_CONTROL, firstOffset: 7n, records: [record(0, 'marker')]},
-        {attributes: 0, firstOffset: 8n, records: [record(0, 'abcdefghij')]},
+        {
+          attributes: IS_CONTROL, firstOffset: 7n, lastOffsetDelta: 0, records: [record(0, 'marker')],
+        },
+        {
+          attributes: 0, firstOffset: 8n, lastOffsetDelta: 0, records: [record(0, 'abcdefghij')],
+        },
       ]),
     })
 
@@ -104,7 +115,11 @@ describe('kafka:topics:tail', () => {
 
   it('adds the multi-tenant prefix, and prints the topic as given', async () => {
     stubApi(api, 'tenant-1.')
-    fetchOnceThenStop({1: fetchResponse(0, [{attributes: 0, firstOffset: 5n, records: [record(0, 'hi')]}]), 2: {responses: []}})
+    fetchOnceThenStop({
+      1: fetchResponse(0, [{
+        attributes: 0, firstOffset: 5n, lastOffsetDelta: 0, records: [record(0, 'hi')],
+      }]), 2: {responses: []},
+    })
 
     const {stdout} = await runCommand(TopicsTail, ['my-topic', '--app', 'myapp'])
 
@@ -112,20 +127,95 @@ describe('kafka:topics:tail', () => {
     expect(stdout).toBe('my-topic 0 5 2 hi\n')
   })
 
-  it('skips to the end when messages were deleted before they were read', async () => {
+  it('advances past an empty aborted batch and prints the next committed message', async () => {
     stubApi(api)
-    let calls = 0
-    consumer.fetch.callsFake(async () => {
-      calls++
-      if (calls === 1) throw new ProtocolError('OFFSET_OUT_OF_RANGE')
-      if (calls > 2) process.emit('SIGINT')
-      return {responses: []}
+    consumer.fetch.callsFake(async ({node, topics}: {node: number, topics: Array<{partitions: Array<{fetchOffset: bigint}>}>}) => {
+      if (node === 2) return {responses: []}
+      if (consumer.fetch.callCount === 1) {
+        return fetchResponse(0, [{
+          attributes: IS_TRANSACTIONAL, firstOffset: 5n, lastOffsetDelta: 2, records: [],
+        }])
+      }
+
+      process.emit('SIGINT')
+      return topics[0].partitions[0].fetchOffset === 8n
+        ? fetchResponse(0, [{
+          attributes: 0, firstOffset: 8n, lastOffsetDelta: 0, records: [record(0, 'committed')],
+        }])
+        : {responses: []}
     })
 
-    const {error} = await runCommand(TopicsTail, ['my-topic', '--app', 'myapp'])
+    const {error, stdout} = await runCommand(TopicsTail, ['my-topic', '--app', 'myapp'])
 
     expect(error).toBeUndefined()
-    expect(consumer.listOffsets.calledTwice).to.be.true
+    expect(stdout).toBe('my-topic 0 8 9 committed\n')
+  })
+
+  it('resets only the partition whose offset expired on a shared leader', async () => {
+    stubApi(api)
+    consumer.metadata.callsFake(async ({topics}: {topics: string[]}) => ({
+      topics: new Map(topics.map(topic => [topic, {id: 'topic-id', partitions: [{leader: 1}, {leader: 1}]}])),
+    }))
+    consumer.listOffsets.onSecondCall().resolves(new Map([['my-topic', [12n]]]))
+    const healthy = {
+      attributes: 0, firstOffset: 7n, lastOffsetDelta: 0, records: [record(0, 'healthy')],
+    }
+    const response = fetchResponse(1, [healthy])
+    response.responses[0].partitions.unshift({
+      errorCode: protocolErrors.OFFSET_OUT_OF_RANGE.code, partitionIndex: 0, records: [],
+    })
+    consumer.fetch.onFirstCall().rejects(new ResponseError(1, 17, {
+      '/responses/0/partitions/0': [protocolErrors.OFFSET_OUT_OF_RANGE.code, null],
+    }, response))
+    consumer.fetch.onSecondCall().callsFake(async () => {
+      process.emit('SIGINT')
+      return fetchResponse(1, [healthy])
+    })
+
+    const {error, stdout} = await runCommand(TopicsTail, ['my-topic', '--app', 'myapp'])
+
+    expect(error).toBeUndefined()
+    expect(stdout).toBe('my-topic 1 7 7 healthy\n')
+    expect(consumer.listOffsets.secondCall.args[0]).toStrictEqual({partitions: {'my-topic': [0]}, topics: ['my-topic']})
+    expect(consumer.fetch.secondCall.args[0].topics[0].partitions).toMatchObject([
+      {fetchOffset: 12n, partition: 0},
+      {fetchOffset: 7n, partition: 1},
+    ])
+  })
+
+  it('refreshes topic metadata and keeps offsets when a partition changes leaders', async () => {
+    stubApi(api)
+    consumer.metadata.callsFake(async ({forceUpdate, topics}: {forceUpdate: boolean, topics: string[]}) => ({
+      topics: new Map(topics.map(topic => [topic, {id: 'topic-id', partitions: [{leader: forceUpdate ? 3 : 1}, {leader: 2}]}])),
+    }))
+    consumer.fetch.callsFake(async ({node}: {node: number}) => {
+      if (node === 2) return {responses: []}
+      if (node === 3) {
+        process.emit('SIGINT')
+        return fetchResponse(0, [{
+          attributes: 0, firstOffset: 6n, lastOffsetDelta: 0, records: [record(0, 'after')],
+        }])
+      }
+
+      if (consumer.fetch.callCount === 1) {
+        return fetchResponse(0, [{
+          attributes: 0, firstOffset: 5n, lastOffsetDelta: 0, records: [record(0, 'before')],
+        }])
+      }
+
+      throw new MultipleErrors('fetch failed 2 times', [
+        new ProtocolError('NOT_LEADER_OR_FOLLOWER'),
+        new ProtocolError('NOT_LEADER_OR_FOLLOWER'),
+      ])
+    })
+
+    const {error, stdout} = await runCommand(TopicsTail, ['my-topic', '--app', 'myapp'])
+
+    expect(error).toBeUndefined()
+    expect(stdout).toBe('my-topic 0 5 6 before\nmy-topic 0 6 5 after\n')
+    expect(consumer.metadata.lastCall.args[0]).toStrictEqual({forceUpdate: true, topics: ['my-topic']})
+    expect(consumer.fetch.getCall(4).args[0]).toMatchObject({node: 3, topics: [{partitions: [{fetchOffset: 6n, partition: 0}]}]})
+    expect(consumer.listOffsets.calledOnce).to.be.true
   })
 
   it('handles connection errors', async () => {
