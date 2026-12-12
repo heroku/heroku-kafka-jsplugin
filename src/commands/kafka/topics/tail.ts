@@ -1,7 +1,7 @@
 import {Command, flags} from '@heroku-cli/command'
 import {Args, ux} from '@oclif/core'
 import {
-  type Consumer, IS_CONTROL, MultipleErrors, ProtocolError, protocolErrors, type RecordsBatch, ResponseError,
+  type Consumer, IS_CONTROL, MultipleErrors, NetworkError, ProtocolError, protocolErrors, type RecordsBatch, ResponseError, TimeoutError, UserError,
 } from '@platformatic/kafka'
 import {setTimeout as delay} from 'node:timers/promises'
 
@@ -15,6 +15,10 @@ const MAX_LENGTH = 80
 const MAX_WAIT_MS = 500
 const PARTITION_MAX_BYTES = 1024 * 1024
 const LEADER_RETRY_DELAY_MS = 250
+// Consecutive iterations that hit a connection-level error before giving up, so a
+// broker restart is ridden out but a cluster that is really down still exits.
+const MAX_CONSECUTIVE_TRANSIENT_FAILURES = 10
+const EARLIEST_OFFSET = -2n
 const LEADER_ERROR_CODES = new Set([
   protocolErrors.FENCED_LEADER_EPOCH.code,
   protocolErrors.LEADER_NOT_AVAILABLE.code,
@@ -37,13 +41,25 @@ function isLeaderError(error: unknown): boolean {
   return error instanceof ResponseError && error.errors.length > 0 && error.errors.every(cause => isLeaderError(cause))
 }
 
-function ignoreLeaderError(error: unknown) {
-  if (!isLeaderError(lastAttemptError(error))) throw error
+// Connection-level failures that the client retries only a few times, against the same
+// node: a broker restart or maintenance. One metadata refresh can recover from these.
+function isTransientError(error: unknown): boolean {
+  if (error instanceof NetworkError || error instanceof TimeoutError) return true
+  // Raised when a restarted broker has dropped out of the metadata.
+  return error instanceof UserError && error.message.startsWith('Cannot find broker with node id')
+}
+
+function ignoreRecoverableError(error: unknown): {transient: boolean} {
+  const failure = lastAttemptError(error)
+  if (isLeaderError(failure)) return {transient: false}
+  if (isTransientError(failure)) return {transient: true}
+  throw error
 }
 
 function recoverFetch(error: unknown) {
   const failure = lastAttemptError(error)
-  if (isLeaderError(failure)) return {expired: [], refreshMetadata: true}
+  if (isLeaderError(failure)) return {expired: [], refreshMetadata: true, transient: false}
+  if (isTransientError(failure)) return {expired: [], refreshMetadata: true, transient: true}
   if (!(failure instanceof ResponseError)) throw error
 
   const response = failure.response as FetchResponse | undefined
@@ -58,16 +74,40 @@ function recoverFetch(error: unknown) {
   return {
     expired: failed.filter(({errorCode}) => errorCode === outOfRange).map(({partitionIndex}) => partitionIndex),
     refreshMetadata: failed.some(({errorCode}) => LEADER_ERROR_CODES.has(errorCode)),
+    transient: false,
   }
 }
 
-async function resetExpiredOffsets(consumer: Consumer, topic: string, partitions: number[], offsets: bigint[]) {
-  const latest = await consumer.listOffsets({partitions: {[topic]: partitions}, topics: [topic]}).catch(ignoreLeaderError)
-  if (!latest) return false
+async function listOffsets(consumer: Consumer, topic: string, partitions: number[], timestamp?: bigint) {
+  const offsets = await consumer.listOffsets({
+    partitions: {[topic]: partitions}, topics: [topic], ...timestamp === undefined ? {} : {timestamp},
+  })
+  return offsets.get(topic)!
+}
 
-  const newOffsets = latest.get(topic)!
-  for (const partition of partitions) offsets[partition] = newOffsets[partition]
-  return true
+// An offset past the end of the log (truncation, unclean leader election) resets to the
+// latest offset. One below the log start (retention deleted segments while tail was
+// stalled) resets to the earliest, so records that are still retained are not skipped.
+async function resetExpiredOffsets(consumer: Consumer, topic: string, partitions: number[], offsets: bigint[]) {
+  const lookups = await Promise.all([
+    listOffsets(consumer, topic, partitions),
+    listOffsets(consumer, topic, partitions, EARLIEST_OFFSET),
+  ]).catch(ignoreRecoverableError)
+  if (!Array.isArray(lookups)) return lookups
+
+  const [latest, earliest] = lookups
+  for (const partition of partitions) {
+    offsets[partition] = offsets[partition] < earliest[partition] ? earliest[partition] : latest[partition]
+  }
+}
+
+// Partitions added while tail is running have no offset yet. Start them at the
+// earliest offset so nothing written to them is missed.
+async function startNewPartitions(consumer: Consumer, topic: string, partitions: number[], offsets: bigint[]) {
+  const earliest = await listOffsets(consumer, topic, partitions, EARLIEST_OFFSET).catch(ignoreRecoverableError)
+  if (!Array.isArray(earliest)) return earliest
+
+  for (const partition of partitions) offsets[partition] = earliest[partition]
 }
 
 // Prints each message at or after offsets[partition] and advances offsets[partition],
@@ -159,6 +199,14 @@ export default class TopicsTail extends Command {
 
       try {
         let refreshMetadata = false
+        let transientFailures = 0
+        const noteFailure = (transient: boolean) => {
+          transientFailures = transient ? transientFailures + 1 : 0
+          if (transientFailures > MAX_CONSECUTIVE_TRANSIENT_FAILURES) {
+            throw new Error('Lost connection to the Kafka cluster and could not reconnect')
+          }
+        }
+
         while (!stop.signal.aborted) {
           if (refreshMetadata) {
             // eslint-disable-next-line no-await-in-loop
@@ -167,9 +215,10 @@ export default class TopicsTail extends Command {
           }
 
           // eslint-disable-next-line no-await-in-loop
-          const metadata = await consumer.metadata({forceUpdate: refreshMetadata, topics: [topicName]}).catch(ignoreLeaderError)
+          const metadata = await consumer.metadata({forceUpdate: refreshMetadata, topics: [topicName]}).catch(ignoreRecoverableError)
           refreshMetadata = false
-          if (!metadata) {
+          if (!('topics' in metadata)) {
+            noteFailure(metadata.transient)
             refreshMetadata = true
             continue
           }
@@ -183,6 +232,17 @@ export default class TopicsTail extends Command {
             }
 
             partitionsByLeader.set(leader, [...(partitionsByLeader.get(leader) ?? []), partition])
+          }
+
+          const unstarted = [...topic.partitions.keys()].filter(partition => offsets[partition] === undefined)
+          if (unstarted.length > 0) {
+            // eslint-disable-next-line no-await-in-loop
+            const failed = await startNewPartitions(consumer, topicName, unstarted, offsets)
+            if (failed) {
+              noteFailure(failed.transient)
+              refreshMetadata = true
+              continue
+            }
           }
 
           // eslint-disable-next-line no-await-in-loop
@@ -214,11 +274,15 @@ export default class TopicsTail extends Command {
           // Direct fetch retries can keep using the old leader. Regroup with fresh
           // topic metadata on the next iteration, keeping every partition's offset.
           refreshMetadata ||= recoveries.some(recovery => recovery?.refreshMetadata)
+          noteFailure(recoveries.some(recovery => recovery?.transient))
           const expired = recoveries.flatMap(recovery => recovery?.expired ?? [])
           if (expired.length > 0 && !stop.signal.aborted) {
             // eslint-disable-next-line no-await-in-loop
-            const reset = await resetExpiredOffsets(consumer, topicName, expired, offsets)
-            refreshMetadata ||= !reset
+            const failed = await resetExpiredOffsets(consumer, topicName, expired, offsets)
+            if (failed) {
+              noteFailure(failed.transient)
+              refreshMetadata = true
+            }
           }
         }
       } catch (error) {

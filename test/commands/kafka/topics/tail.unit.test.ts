@@ -1,5 +1,5 @@
 import {
-  IS_CONTROL, IS_TRANSACTIONAL, MultipleErrors, ProtocolError, protocolErrors, ResponseError,
+  IS_CONTROL, IS_TRANSACTIONAL, MultipleErrors, NetworkError, ProtocolError, protocolErrors, ResponseError, TimeoutError, UserError,
 } from '@platformatic/kafka'
 import nock from 'nock'
 import sinon from 'sinon'
@@ -216,6 +216,130 @@ describe('kafka:topics:tail', () => {
     expect(consumer.metadata.lastCall.args[0]).toStrictEqual({forceUpdate: true, topics: ['my-topic']})
     expect(consumer.fetch.getCall(4).args[0]).toMatchObject({node: 3, topics: [{partitions: [{fetchOffset: 6n, partition: 0}]}]})
     expect(consumer.listOffsets.calledOnce).to.be.true
+  })
+
+  it.each([
+    ['a network error', () => new MultipleErrors('fetch failed 4 times', [new NetworkError('connection reset')])],
+    ['a timeout', () => new TimeoutError('request timed out')],
+    ['a missing broker', () => new UserError('Cannot find broker with node id 1')],
+  ])('refreshes metadata and keeps tailing after %s', async (_name, makeError) => {
+    stubApi(api)
+    consumer.metadata.callsFake(async ({forceUpdate, topics}: {forceUpdate: boolean, topics: string[]}) => ({
+      topics: new Map(topics.map(topic => [topic, {id: 'topic-id', partitions: [{leader: forceUpdate ? 3 : 1}, {leader: 2}]}])),
+    }))
+    consumer.fetch.callsFake(async ({node}: {node: number}) => {
+      if (node === 2) return {responses: []}
+      if (node === 1) throw makeError()
+      process.emit('SIGINT')
+      return fetchResponse(0, [{
+        attributes: 0, firstOffset: 5n, lastOffsetDelta: 0, records: [record(0, 'back')],
+      }])
+    })
+
+    const {error, stdout} = await runCommand(TopicsTail, ['my-topic', '--app', 'myapp'])
+
+    expect(error).toBeUndefined()
+    expect(stdout).toBe('my-topic 0 5 4 back\n')
+    expect(consumer.metadata.lastCall.args[0]).toStrictEqual({forceUpdate: true, topics: ['my-topic']})
+  })
+
+  it('gives up when the cluster stays unreachable', async () => {
+    stubApi(api)
+    consumer.fetch.rejects(new NetworkError('connection refused'))
+
+    const {error} = await runCommand(TopicsTail, ['my-topic', '--app', 'myapp'])
+
+    expect(error?.message).toContain('Could not read from topic: Lost connection to the Kafka cluster')
+    expect(consumer.fetch.callCount).toBeLessThan(50)
+    expect(consumer.close.calledOnce).to.be.true
+  }, 20_000)
+
+  it('does not fetch from a partition with no leader', async () => {
+    stubApi(api)
+    consumer.metadata.callsFake(async ({forceUpdate, topics}: {forceUpdate: boolean, topics: string[]}) => ({
+      topics: new Map(topics.map(topic => [topic, {id: 'topic-id', partitions: [{leader: 1}, {leader: forceUpdate ? 2 : -1}]}])),
+    }))
+    consumer.fetch.callsFake(async ({node}: {node: number}) => {
+      if (node === 2) process.emit('SIGINT')
+      return {responses: []}
+    })
+
+    const {error} = await runCommand(TopicsTail, ['my-topic', '--app', 'myapp'])
+
+    expect(error).toBeUndefined()
+    expect(consumer.fetch.getCalls().map((call: any) => call.args[0].node)).not.toContain(-1)
+    expect(consumer.fetch.lastCall.args[0]).toMatchObject({node: 2, topics: [{partitions: [{fetchOffset: 7n, partition: 1}]}]})
+  })
+
+  it('starts a partition added while tailing at its earliest offset', async () => {
+    stubApi(api)
+    let round = 0
+    consumer.metadata.callsFake(async ({topics}: {topics: string[]}) => ({
+      topics: new Map(topics.map(topic => [topic, {id: 'topic-id', partitions: [{leader: 1}, {leader: 2}, ...(round > 0 ? [{leader: 1}] : [])]}])),
+    }))
+    consumer.listOffsets.callsFake(async ({timestamp, topics}: {timestamp?: bigint, topics: string[]}) => (
+      new Map([[topics[0], timestamp === -2n ? [undefined, undefined, 3n] : [5n, 7n]]])
+    ))
+    consumer.fetch.callsFake(async ({node}: {node: number}) => {
+      round++
+      if (round > 4) process.emit('SIGINT')
+      return {responses: []}
+    })
+
+    const {error} = await runCommand(TopicsTail, ['my-topic', '--app', 'myapp'])
+
+    expect(error).toBeUndefined()
+    expect(consumer.listOffsets.secondCall.args[0]).toStrictEqual({partitions: {'my-topic': [2]}, timestamp: -2n, topics: ['my-topic']})
+    const fetched = consumer.fetch.getCalls().flatMap((call: any) => call.args[0].topics[0].partitions)
+    expect(fetched.find((p: any) => p.partition === 2)).toMatchObject({fetchOffset: 3n})
+  })
+
+  describe('when an offset is out of range', () => {
+    function rejectOutOfRange(partitionIndex: number) {
+      const response = {
+        errorCode: 0,
+        responses: [{partitions: [{errorCode: protocolErrors.OFFSET_OUT_OF_RANGE.code, partitionIndex, records: []}], topicId: 'topic-id'}],
+      }
+      return new ResponseError(1, 17, {
+        [`/responses/0/partitions/${partitionIndex}`]: [protocolErrors.OFFSET_OUT_OF_RANGE.code, null],
+      }, response)
+    }
+
+    const resetOffsets = (latest: bigint[], earliest: bigint[]) =>
+      consumer.listOffsets.callsFake(async ({timestamp, topics}: {timestamp?: bigint, topics: string[]}) => (
+        // The first call is the start-up lookup: partition 0 is at 5, partition 1 at 7.
+        new Map([[topics[0], consumer.listOffsets.callCount === 1 ? [5n, 7n] : (timestamp === -2n ? earliest : latest)]])
+      ))
+
+    async function tailAfterOutOfRange(partitionIndex: number) {
+      stubApi(api)
+      let rejected = false
+      consumer.fetch.callsFake(async ({node}: {node: number}) => {
+        if (!rejected && node === 2) {
+          rejected = true
+          throw rejectOutOfRange(partitionIndex)
+        }
+
+        if (rejected) process.emit('SIGINT')
+        return {responses: []}
+      })
+      const result = await runCommand(TopicsTail, ['my-topic', '--app', 'myapp'])
+      expect(result.error).toBeUndefined()
+      const fetched = consumer.fetch.getCalls().flatMap((call: any) => call.args[0].topics[0].partitions)
+      return fetched.findLast((p: any) => p.partition === partitionIndex).fetchOffset
+    }
+
+    it('resets to the earliest offset when it is below the log start', async () => {
+      // Partition 1 was at 7, but retention moved the log start to 20.
+      resetOffsets([5n, 90n], [0n, 20n])
+      expect(await tailAfterOutOfRange(1)).toBe(20n)
+    })
+
+    it('resets to the latest offset when it is past the end of the log', async () => {
+      // Partition 1 was at 7, but the log was truncated to end at 4.
+      resetOffsets([5n, 4n], [0n, 0n])
+      expect(await tailAfterOutOfRange(1)).toBe(4n)
+    })
   })
 
   it('handles connection errors', async () => {

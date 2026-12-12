@@ -39,7 +39,9 @@ describe('kafka:topics:write', () => {
 
     producer = {
       close: sandbox.stub().resolves(),
-      metadata: sandbox.stub().resolves({}),
+      metadata: sandbox.stub().callsFake(async ({topics}: {topics: string[]}) => ({
+        topics: new Map(topics.map(topic => [topic, {partitionsCount: 3}])),
+      })),
       send: sandbox.stub().resolves({offsets: [{offset: 0n, partition: 0, topic: 'my-topic'}]}),
     }
     createProducerStub = sandbox.stub(kafkaClient, 'createProducer').returns(producer)
@@ -95,6 +97,26 @@ describe('kafka:topics:write', () => {
         key: 'k1', partition: 2, topic: 'tenant-1.my-topic', value: 'hello',
       },
     ])
+  })
+
+  it('rejects a partition that does not exist instead of letting the producer wrap it', async () => {
+    stubApi(api)
+
+    const {error} = await runCommand(TopicsWrite, ['my-topic', 'hello', '--app', 'myapp', '--partition', '5'])
+
+    expect(error?.message).toContain('Partition 5 does not exist; the topic has 3 partitions')
+    expect(producer.metadata.lastCall.args[0]).toStrictEqual({topics: ['my-topic']})
+    expect(producer.send.called).to.be.false
+    expect(producer.close.calledOnce).to.be.true
+  })
+
+  it('accepts the last partition of the topic', async () => {
+    stubApi(api)
+
+    const {error} = await runCommand(TopicsWrite, ['my-topic', 'hello', '--app', 'myapp', '--partition', '2'])
+
+    expect(error).toBeUndefined()
+    expect(producer.send.firstCall.args[0].messages[0].partition).toBe(2)
   })
 
   it('handles connection errors', async () => {

@@ -57,6 +57,24 @@ export default class TopicsWrite extends Command {
       const partition = Number.parseInt(flags.partition, 10) || 0
       const {key} = flags
 
+      // The producer silently wraps an out-of-range partition (partition % count), so
+      // check it first rather than writing to a different partition than requested.
+      if (flags.partition !== undefined) {
+        let partitionsCount: number
+        try {
+          partitionsCount = (await producer.metadata({topics: [topicName]})).topics.get(topicName)!.partitionsCount
+        } catch (error) {
+          debug(error)
+          await producer.close(true).catch(debug)
+          this.error(`Could not write to topic: ${kafka.errorMessage(error)}`)
+        }
+
+        if (partition < 0 || partition >= partitionsCount) {
+          await producer.close().catch(debug)
+          this.error(`Partition ${flags.partition} does not exist; the topic has ${partitionsCount} partition${partitionsCount === 1 ? '' : 's'}`)
+        }
+      }
+
       try {
         // send() rejects if the broker returns an error for the message, so a failed
         // write exits non-zero instead of being dropped silently.
