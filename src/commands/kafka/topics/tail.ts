@@ -110,6 +110,25 @@ async function startNewPartitions(consumer: Consumer, topic: string, partitions:
   for (const partition of partitions) offsets[partition] = earliest[partition]
 }
 
+const isContinuationByte = (byte: number) => (byte & 0xC0) === 0x80 // eslint-disable-line no-bitwise
+
+// The length to cut a value at: at most maxLength bytes, backed up to the start of a
+// UTF-8 character so a multibyte character is never split into garbage. If even the
+// first character is longer than maxLength, keep that whole character rather than
+// printing nothing. Bytes that are not valid UTF-8 are cut where they are, after
+// backing up at most the 3 continuation bytes a character can have.
+function truncationEnd(value: Buffer, maxLength: number): number {
+  if (value.length <= maxLength) return value.length
+
+  let end = maxLength
+  for (let backed = 0; backed < 3 && end > 0 && isContinuationByte(value[end]); backed++) end--
+  if (end > 0) return end
+
+  end = 1
+  while (end < value.length && end < 4 && isContinuationByte(value[end])) end++
+  return end
+}
+
 // Prints each message at or after offsets[partition] and advances offsets[partition],
 // in the same `<topic> <partition> <offset> <length> <value>` format as before.
 function printBatches(topic: string, partition: number, batches: RecordsBatch[], offsets: bigint[], maxLength: number) {
@@ -126,7 +145,7 @@ function printBatches(topic: string, partition: number, batches: RecordsBatch[],
       if (value === null || value === undefined) {
         ux.stdout(`${topic} ${partition} ${offset} 0 NULL`)
       } else {
-        ux.stdout(`${topic} ${partition} ${offset} ${value.length} ${value.toString('utf8', 0, Math.min(value.length, maxLength))}`)
+        ux.stdout(`${topic} ${partition} ${offset} ${value.length} ${value.toString('utf8', 0, truncationEnd(value, maxLength))}`)
       }
     }
 
@@ -191,7 +210,8 @@ export default class TopicsTail extends Command {
         this.error(`Could not subscribe to topic: ${kafka.errorMessage(error)}`)
       }
 
-      const maxLength = Number.parseInt(flags['max-length'] || '', 10) || MAX_LENGTH
+      const requestedLength = Number.parseInt(flags['max-length'] || '', 10)
+      const maxLength = requestedLength > 0 ? requestedLength : MAX_LENGTH
       // tail is meant to keep going until the user hits Ctrl-C
       const stop = new AbortController()
       const stopTailing = () => stop.abort()

@@ -2,14 +2,18 @@ import {
   IS_CONTROL, IS_TRANSACTIONAL, MultipleErrors, NetworkError, ProtocolError, protocolErrors, ResponseError, TimeoutError, UserError,
 } from '@platformatic/kafka'
 import nock from 'nock'
+import {setTimeout as delay} from 'node:timers/promises'
 import sinon from 'sinon'
 import {
-  afterEach, beforeEach, describe, expect, it,
+  afterEach, beforeEach, describe, expect, it, vi,
 } from 'vitest'
 
 import TopicsTail from '../../../../src/commands/kafka/topics/tail.js'
 import {kafkaClient} from '../../../../src/lib/kafka.js'
 import {runCommand} from '../../../helpers/run-command.js'
+
+// Resolve retry delays immediately, and let tests assert the delay that was requested.
+vi.mock('node:timers/promises', () => ({setTimeout: vi.fn(async () => {})}))
 
 const CONFIG_VARS = ['KAFKA_URL', 'KAFKA_TRUSTED_CERT', 'KAFKA_CLIENT_CERT', 'KAFKA_CLIENT_CERT_KEY', 'KAFKA_PREFIX']
 
@@ -58,6 +62,7 @@ describe('kafka:topics:tail', () => {
   })
 
   afterEach(() => {
+    vi.mocked(delay).mockClear()
     nock.cleanAll()
     sandbox.restore()
   })
@@ -359,11 +364,86 @@ describe('kafka:topics:tail', () => {
   })
 
   it('fails instead of retrying forever on other fetch errors', async () => {
-    consumer.fetch.rejects(new Error('Topic authorization failed.'))
+    // Stop the loop after a few calls, so a regression fails the assertions instead of hanging.
+    consumer.fetch.callsFake(async () => {
+      if (consumer.fetch.callCount > 5) process.emit('SIGINT')
+      throw new Error('Topic authorization failed.')
+    })
     stubApi(api)
 
     const {error} = await runCommand(TopicsTail, ['my-topic', '--app', 'myapp'])
     expect(error?.message).toContain('Could not read from topic: Topic authorization failed.')
+    expect(consumer.fetch.callCount).toBeLessThanOrEqual(2)
     expect(consumer.close.calledOnce).to.be.true
+  })
+
+  it('stops fetching after Ctrl-C', async () => {
+    stubApi(api)
+    consumer.fetch.callsFake(async () => {
+      // Fail instead of looping forever if SIGINT is ignored.
+      if (consumer.fetch.callCount > 6) throw new Error('still fetching after SIGINT')
+      process.emit('SIGINT')
+      return {responses: []}
+    })
+
+    const {error} = await runCommand(TopicsTail, ['my-topic', '--app', 'myapp'])
+
+    expect(error).toBeUndefined()
+    expect(consumer.fetch.callCount).toBe(2)
+    expect(consumer.close.calledOnce).to.be.true
+  })
+
+  it('waits before retrying so a leader outage is not a tight loop', async () => {
+    stubApi(api)
+    consumer.metadata.callsFake(async ({forceUpdate, topics}: {forceUpdate: boolean, topics: string[]}) => ({
+      topics: new Map(topics.map(topic => [topic, {id: 'topic-id', partitions: [{leader: forceUpdate ? 1 : -1}, {leader: 2}]}])),
+    }))
+    consumer.fetch.callsFake(async ({node}: {node: number}) => {
+      // Node 1 only leads partition 0 after the retry; stop once it is reached.
+      if (node === 1) process.emit('SIGINT')
+      return {responses: []}
+    })
+
+    const {error} = await runCommand(TopicsTail, ['my-topic', '--app', 'myapp'])
+
+    expect(error).toBeUndefined()
+    expect(delay).toHaveBeenCalledWith(250)
+  })
+
+  describe('--max-length truncation', () => {
+    // '€' is 3 bytes and '😀' is 4 bytes in UTF-8.
+    const tailValue = async (value: Buffer | string, maxLength: string) => {
+      stubApi(api)
+      fetchOnceThenStop({
+        1: fetchResponse(0, [{
+          attributes: 0, firstOffset: 5n, lastOffsetDelta: 0, records: [{offsetDelta: 0, value: Buffer.from(value)}],
+        }]),
+        2: {responses: []},
+      })
+      const {error, stdout} = await runCommand(TopicsTail, ['my-topic', '--app', 'myapp', '--max-length', maxLength])
+      expect(error).toBeUndefined()
+      return stdout.replace(/^my-topic 0 5 \d+ /, '').replace(/\n$/, '')
+    }
+
+    it.each([
+      ['cuts ASCII at the limit', 'abcdefgh', '5', 'abcde'],
+      ['backs up to the start of a split 3-byte character', '€€€', '4', '€'],
+      ['backs up to the start of a split 4-byte character', '😀😀', '6', '😀'],
+      ['keeps a character that ends exactly at the limit', '€€', '3', '€'],
+      ['keeps the whole value when it fits exactly', '€€', '6', '€€'],
+      ['backs up past a character straddling the limit', 'a€', '3', 'a'],
+      ['keeps the first character when it is longer than the limit', '€€', '2', '€'],
+      ['keeps the first 4-byte character when the limit is 1', '😀', '1', '😀'],
+      ['falls back to the default for a negative limit', '€€', '-5', '€€'],
+      ['falls back to the default for a limit of zero', 'abc', '0', 'abc'],
+    ])('%s', async (_name, value, maxLength, expected) => {
+      expect(await tailValue(value, maxLength)).toBe(expected)
+    })
+
+    it('never prints an empty value for a non-empty one, even with invalid UTF-8', async () => {
+      // A run of continuation bytes with no lead byte: cut where it is instead of walking back to nothing.
+      const output = await tailValue(Buffer.alloc(10, 0x80), '5')
+      expect(output.length).toBeGreaterThan(0)
+    })
   })
 })
