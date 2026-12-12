@@ -1,5 +1,16 @@
 # Changelog
 
+## [4.0.0](https://github.com/heroku/heroku-kafka-jsplugin/compare/heroku-kafka-v3.0.7...heroku-kafka-v4.0.0) (2026-12-12)
+
+
+### ⚠ BREAKING CHANGES
+
+* make kafka:topics:write and kafka:topics:tail work on Kafka 4.x ([#364](https://github.com/heroku/heroku-kafka-jsplugin/issues/364))
+
+### Bug Fixes
+
+* make kafka:topics:write and kafka:topics:tail work on Kafka 4.x ([#364](https://github.com/heroku/heroku-kafka-jsplugin/issues/364)) ([e3455ef](https://github.com/heroku/heroku-kafka-jsplugin/commit/e3455efd52d8d74ea992a107aa14fac2bfca5dbe))
+
 ## [3.0.7](https://github.com/heroku/heroku-kafka-jsplugin/compare/heroku-kafka-v3.0.6...heroku-kafka-v3.0.7) (2026-12-10)
 
 
