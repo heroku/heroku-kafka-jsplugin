@@ -1,5 +1,12 @@
 # Changelog
 
+## [4.0.1](https://github.com/heroku/heroku-kafka-jsplugin/compare/heroku-kafka-v4.0.0...heroku-kafka-v4.0.1) (2026-12-22)
+
+
+### Dependencies
+
+* bump semver ([#370](https://github.com/heroku/heroku-kafka-jsplugin/issues/370)) ([b55d3bf](https://github.com/heroku/heroku-kafka-jsplugin/commit/b55d3bf4bee45fb5088bd0bc074ad3bd506391cf))
+
 ## [4.0.0](https://github.com/heroku/heroku-kafka-jsplugin/compare/heroku-kafka-v3.0.7...heroku-kafka-v4.0.0) (2026-12-12)
 
 
