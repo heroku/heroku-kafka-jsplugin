@@ -9,7 +9,7 @@ $ npm install -g heroku-kafka
 $ heroku COMMAND
 running command...
 $ heroku (--version)
-heroku-kafka/4.0.0 linux-x64 node-v22.23.5
+heroku-kafka/4.0.1 linux-x64 node-v22.23.5
 $ heroku --help [COMMAND]
 USAGE
   $ heroku COMMAND
